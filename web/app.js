@@ -342,32 +342,199 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     applyLang(lang === "en" ? "tr" : "en");
   });
 
-  // ---------- Scroll progress & active nav ----------
+  // ---------- Smooth Inertia Scroll & Continuous Scroll Choreography ----------
   const scrollBar = document.getElementById("scrollBar");
   const navLinks = Array.from(document.querySelectorAll(".nav-links a, .mobile-nav a"));
-  let ticking = false;
-  function onScroll() {
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(() => {
-      const doc = document.documentElement;
-      const max = doc.scrollHeight - doc.clientHeight;
-      const pct = max > 0 ? Math.min(100, (window.scrollY / max) * 100) : 0;
-      scrollBar.style.width = `${pct}%`;
+  const heroTopEl = document.querySelector(".hero-top");
+  const heroCockpitEl = document.getElementById("heroCockpit");
+  const rulerLeft = document.querySelector(".ruler-left");
+  const rulerRight = document.querySelector(".ruler-right");
+  const storyChaptersEl = document.getElementById("storyChapters");
+  const prefersReduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-      let activeSec = "";
-      ["story", "demo", "architecture", "keys"].forEach((id) => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        const r = el.getBoundingClientRect();
-        if (r.top <= 220) activeSec = id;
-      });
-      navLinks.forEach((a) => a.classList.toggle("active", a.dataset.section === activeSec));
-      ticking = false;
+  function maxScrollY() {
+    const doc = document.documentElement;
+    return Math.max(0, doc.scrollHeight - doc.clientHeight);
+  }
+
+  let choreographyTicking = false;
+  let storyManualLock = false;
+  function updateScrollChoreography(y) {
+    const max = maxScrollY();
+    const pct = max > 0 ? Math.min(100, Math.max(0, (y / max) * 100)) : 0;
+    scrollBar.style.width = `${pct}%`;
+
+    // Active nav tracking
+    let activeSec = "";
+    ["story", "demo", "architecture", "keys"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.top <= 220) activeSec = id;
+    });
+    navLinks.forEach((a) => a.classList.toggle("active", a.dataset.section === activeSec));
+
+    if (!prefersReduced() && window.innerHeight < 1400) {
+      // Gentle margin ruler parallax
+      const ry = `${(-y * 0.22).toFixed(1)}px`;
+      if (rulerLeft) rulerLeft.style.backgroundPositionY = ry;
+      if (rulerRight) rulerRight.style.backgroundPositionY = ry;
+
+      // Subtle Hero lift & Cockpit settle-into-flat choreography
+      const p = Math.min(1, Math.max(0, y / 460));
+      if (heroTopEl) {
+        heroTopEl.style.setProperty("--hero-y", `${(-p * 26).toFixed(1)}px`);
+        heroTopEl.style.setProperty("--hero-op", `${(1 - p * 0.42).toFixed(3)}`);
+      }
+      if (heroCockpitEl) {
+        const settle = Math.min(1, Math.max(0, y / 280));
+        heroCockpitEl.style.setProperty("--cockpit-scale", `${(0.988 + settle * 0.012).toFixed(4)}`);
+        heroCockpitEl.style.setProperty("--cockpit-rx", `${((1 - settle) * 1.8).toFixed(2)}deg`);
+        heroCockpitEl.style.setProperty("--cockpit-y", `${((1 - settle) * 6).toFixed(1)}px`);
+      }
+    } else {
+      if (heroTopEl) {
+        heroTopEl.style.setProperty("--hero-y", "0px");
+        heroTopEl.style.setProperty("--hero-op", "1");
+      }
+      if (heroCockpitEl) {
+        heroCockpitEl.style.setProperty("--cockpit-scale", "1");
+        heroCockpitEl.style.setProperty("--cockpit-rx", "0deg");
+        heroCockpitEl.style.setProperty("--cockpit-y", "0px");
+      }
+    }
+
+    // Continuous Story Rail progress based on viewport center
+    if (storyChaptersEl && !storyManualLock) {
+      const sr = storyChaptersEl.getBoundingClientRect();
+      const railEl = document.getElementById("storyRailFill");
+      if (railEl && sr.height > 0) {
+        const anchor = window.innerHeight * 0.48;
+        const progress = Math.min(1, Math.max(0, (anchor - sr.top) / sr.height));
+        const fillPct = Math.max(8, progress * 100);
+        railEl.style.height = `${fillPct.toFixed(1)}%`;
+      }
+    }
+  }
+
+  function onScroll() {
+    if (choreographyTicking) return;
+    choreographyTicking = true;
+    requestAnimationFrame(() => {
+      updateScrollChoreography(window.scrollY);
+      choreographyTicking = false;
     });
   }
   window.addEventListener("scroll", onScroll, { passive: true });
-  onScroll();
+
+  // Desktop Lenis-style exponential-damping inertia wheel scroller
+  let smoothEnabled = false;
+  let smoothTarget = window.scrollY;
+  let smoothCurrent = window.scrollY;
+  let smoothRaf = null;
+  let smoothLastTs = 0;
+
+  function canAncestorScroll(node, deltaY) {
+    let el = node && node.nodeType === 1 ? node : null;
+    while (el && el !== document.body && el !== document.documentElement) {
+      const style = window.getComputedStyle(el);
+      const overflowY = style.overflowY;
+      if ((overflowY === "auto" || overflowY === "scroll") && el.scrollHeight > el.clientHeight + 2) {
+        const atTop = el.scrollTop <= 0;
+        const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+        if ((deltaY < 0 && !atTop) || (deltaY > 0 && !atBottom)) return true;
+      }
+      el = el.parentElement;
+    }
+    return false;
+  }
+
+  function smoothStep(ts) {
+    if (!smoothLastTs) smoothLastTs = ts;
+    const dt = Math.min(0.05, Math.max(0.001, (ts - smoothLastTs) / 1000));
+    smoothLastTs = ts;
+
+    const alpha = 1 - Math.exp(-dt * 10);
+    smoothCurrent += (smoothTarget - smoothCurrent) * alpha;
+    if (Math.abs(smoothTarget - smoothCurrent) < 0.35) {
+      smoothCurrent = smoothTarget;
+      window.scrollTo(0, smoothCurrent);
+      updateScrollChoreography(smoothCurrent);
+      smoothRaf = null;
+      smoothLastTs = 0;
+      return;
+    }
+    window.scrollTo(0, smoothCurrent);
+    updateScrollChoreography(smoothCurrent);
+    smoothRaf = requestAnimationFrame(smoothStep);
+  }
+
+  function glideTo(destY) {
+    const clamped = Math.max(0, Math.min(maxScrollY(), destY));
+    if (!smoothEnabled) {
+      window.scrollTo({ top: clamped, behavior: prefersReduced() ? "auto" : "smooth" });
+      return;
+    }
+    smoothTarget = clamped;
+    if (!smoothRaf) {
+      smoothLastTs = 0;
+      smoothRaf = requestAnimationFrame(smoothStep);
+    }
+  }
+
+  function initSmoothScroll() {
+    const isFinePointer = window.matchMedia("(pointer: fine)").matches;
+    if (!isFinePointer || prefersReduced() || maxScrollY() <= 40) return;
+
+    smoothEnabled = true;
+    smoothTarget = window.scrollY;
+    smoothCurrent = window.scrollY;
+    document.documentElement.classList.add("smooth-active");
+
+    window.addEventListener("wheel", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || canAncestorScroll(e.target, e.deltaY)) return;
+      e.preventDefault();
+      if (!smoothRaf) {
+        smoothCurrent = window.scrollY;
+        smoothTarget = window.scrollY;
+      }
+      const delta = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * window.innerHeight : e.deltaY;
+      smoothTarget = Math.max(0, Math.min(maxScrollY(), smoothTarget + delta));
+      if (!smoothRaf) {
+        smoothLastTs = 0;
+        smoothRaf = requestAnimationFrame(smoothStep);
+      }
+    }, { passive: false });
+
+    // Sync inertia state when user drags scrollbar or uses PageDown/Space/Home/End
+    window.addEventListener("scroll", () => {
+      if (!smoothRaf) {
+        smoothCurrent = window.scrollY;
+        smoothTarget = window.scrollY;
+      }
+    }, { passive: true });
+  }
+
+  // Smooth anchor gliding for in-page navigation links
+  document.querySelectorAll('a[href^="#"]').forEach((link) => {
+    link.addEventListener("click", (e) => {
+      const id = link.getAttribute("href").slice(1);
+      if (!id) return;
+      if (id === "top") {
+        e.preventDefault();
+        glideTo(0);
+        return;
+      }
+      const target = document.getElementById(id);
+      if (!target) return;
+      e.preventDefault();
+      const top = target.getBoundingClientRect().top + window.scrollY - 56;
+      glideTo(top);
+    });
+  });
+
+  initSmoothScroll();
+  updateScrollChoreography(window.scrollY);
 
   // Reveal observer
   const revealObs = new IntersectionObserver((entries) => {
@@ -587,25 +754,29 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     ]
   };
 
-  function setStep(idx) {
+  function setStep(idx, fromClick) {
     currentStep = Math.max(0, Math.min(3, idx));
     chapters.forEach((c, i) => c.classList.toggle("active", i === currentStep));
     scenes.forEach((s, i) => s.classList.toggle("active", i === currentStep));
     stagePills.forEach((p, i) => p.classList.toggle("active", i === currentStep));
-    storyRailFill.style.height = `${(currentStep + 1) * 25}%`;
+    if (fromClick) {
+      storyManualLock = true;
+      storyRailFill.style.height = `${(currentStep + 1) * 25}%`;
+      setTimeout(() => { storyManualLock = false; }, 450);
+    }
     stageLabel.textContent = stageLabels[lang][currentStep];
   }
 
   chapters.forEach((ch) => {
-    ch.addEventListener("click", () => setStep(Number(ch.dataset.step)));
+    ch.addEventListener("click", () => setStep(Number(ch.dataset.step), true));
   });
   stagePills.forEach((p) => {
-    p.addEventListener("click", () => setStep(Number(p.dataset.stageBtn)));
+    p.addEventListener("click", () => setStep(Number(p.dataset.stageBtn), true));
   });
 
   const chapterObs = new IntersectionObserver((entries) => {
     entries.forEach((e) => {
-      if (e.isIntersecting) setStep(Number(e.target.dataset.step));
+      if (e.isIntersecting) setStep(Number(e.target.dataset.step), false);
     });
   }, { rootMargin: "-38% 0px -42% 0px", threshold: 0.05 });
   chapters.forEach((ch) => chapterObs.observe(ch));
