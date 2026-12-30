@@ -1,6 +1,7 @@
 (() => {
   const I18N = {
     en: {
+      "page.title": "vigil — Live Docker Log Watchdog & Read-Only AI Detective",
       "nav.story": "story",
       "nav.demo": "demo",
       "nav.arch": "architecture",
@@ -29,14 +30,24 @@
       "tui.readOnly": "100% read-only · secret redaction active",
       "story.eyebrow": "scroll narrative",
       "story.title": "Four quiet steps from crash to <em>fix prompt.</em>",
+      "ch1.idx": "01 / 04 — WATCH",
       "ch1.title": "Silence costs <em>zero tokens.</em>",
       "ch1.body": "No LLM call runs until a real error hits your logs.",
+      "ch2.idx": "02 / 04 — DETECT & DEDUP",
       "ch2.title": "Noise collapses into <em>signal.</em>",
       "ch2.body": "Repeated crashes fold into ×N rows with sparkline storm guards.",
+      "ch3.idx": "03 / 04 — INVESTIGATE",
       "ch3.title": "A detective that <em>cannot break code.</em>",
       "ch3.body": "5 read-only tools inspect source files, git diff, and sibling logs.",
+      "ch4.idx": "04 / 04 — EXPORT",
       "ch4.title": "One key straight into your <em>coding agent.</em>",
       "ch4.body": "[y] copies a redacted Markdown Fix Prompt for any coding agent.",
+      "sc0.k1": "LLM Tokens",
+      "sc0.k2": "Ring Buffer",
+      "sc0.k3": "Read-Only",
+      "sc3.k1": "Full Bundle",
+      "sc3.k2": "4-Line Compact",
+      "sc3.k3": "Auto History",
       "demo.eyebrow": "in action",
       "demo.title": "Drag the split. <em>Watch the loop.</em>",
       "demo.tabFlow": "0:30 Live Flow",
@@ -66,6 +77,7 @@
       "bp3.idx": "03 · TELEMETRY",
       "bp3.title": "CPU / RAM & OOM Guard",
       "bp3.body": "Live stats with 90% / 95% OOM early alerts.",
+      "bp3.memLabel": "api memory",
       "bp4.idx": "04 · PROVIDERS",
       "bp4.title": "Bring Any LLM",
       "bp4.body": "Gemini AI Studio, offline Ollama, OpenAI, OpenRouter.",
@@ -87,6 +99,7 @@
       "foot.top": "Back to top ↑"
     },
     tr: {
+      "page.title": "vigil — Canlı Docker Log Bekçisi & Salt-Okunur AI Dedektif",
       "nav.story": "hikâye",
       "nav.demo": "demo",
       "nav.arch": "mimari",
@@ -115,14 +128,24 @@
       "tui.readOnly": "%100 salt-okunur · gizli anahtar maskeleme aktif",
       "story.eyebrow": "kayıtlı anlatım",
       "story.title": "Çökmeden <em>çözüm prompt'una</em> dört sessiz adım.",
+      "ch1.idx": "01 / 04 — İZLE",
       "ch1.title": "Sessizlik <em>sıfır token</em> harcar.",
       "ch1.body": "Gerçek bir hata düşene kadar tek bir LLM çağrısı yapılmaz.",
+      "ch2.idx": "02 / 04 — TESPİT & TEKİLLEŞTİR",
       "ch2.title": "Gürültü tek bir <em>sinyale</em> iner.",
       "ch2.body": "Tekrarlayan çökmeler ×N olur; fırtına koruması kotanı korur.",
+      "ch3.idx": "03 / 04 — İNCELE",
       "ch3.title": "Koda dokunamayan <em>salt-okunur dedektif.</em>",
       "ch3.body": "5 salt-okunur araçla kod, git diff ve kardeş logları inceler.",
+      "ch4.idx": "04 / 04 — DIŞA AKTAR",
       "ch4.title": "Tek tuşla doğrudan <em>kodlama ajanına.</em>",
       "ch4.body": "[y] ile maskelenmiş Markdown Fix Prompt'u panoya kopyalar.",
+      "sc0.k1": "LLM Token",
+      "sc0.k2": "Halka Tampon",
+      "sc0.k3": "Salt-Okunur",
+      "sc3.k1": "Tam Paket",
+      "sc3.k2": "4 Satır Özet",
+      "sc3.k3": "Otomatik Geçmiş",
       "demo.eyebrow": "canlı aksiyon",
       "demo.title": "Ayracı sürükle. <em>Döngüyü izle.</em>",
       "demo.tabFlow": "0:30 Canlı Akış",
@@ -152,6 +175,7 @@
       "bp3.idx": "03 · TELEMETRİ",
       "bp3.title": "CPU / RAM & OOM Koruması",
       "bp3.body": "Canlı metrikler ve %90 / %95 OOM erken uyarısı.",
+      "bp3.memLabel": "api belleği",
       "bp4.idx": "04 · SAĞLAYICILAR",
       "bp4.title": "İstediğin LLM'i Bağla",
       "bp4.body": "Gemini AI Studio, yerel Ollama, OpenAI, OpenRouter.",
@@ -319,6 +343,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     localStorage.setItem("vigil-lang", lang);
     document.documentElement.lang = lang;
     const dict = I18N[lang];
+    document.title = dict["page.title"];
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const key = el.getAttribute("data-i18n");
       if (dict[key]) el.textContent = dict[key];
@@ -332,13 +357,16 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       if (dict[key]) el.setAttribute("placeholder", dict[key]);
     });
     document.querySelectorAll(".lang-switch button").forEach((b) => {
-      b.classList.toggle("active", b.dataset.lang === lang);
+      const active = b.dataset.lang === lang;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
     });
     stageLabel.textContent = stageLabels[lang][currentStep];
     renderCockpit();
     renderKeyDetail(activeKey);
     updateWalkthroughCaption(playerTime);
     updateRedactToggleText();
+    renderOomState();
   }
 
   document.querySelectorAll(".lang-switch button").forEach((b) => {
@@ -586,8 +614,12 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   const copyInstallBtn = document.getElementById("copyInstallBtn");
   document.querySelectorAll(".install-tabs button").forEach((b) => {
     b.addEventListener("click", () => {
-      document.querySelectorAll(".install-tabs button").forEach((x) => x.classList.remove("active"));
+      document.querySelectorAll(".install-tabs button").forEach((x) => {
+        x.classList.remove("active");
+        x.setAttribute("aria-selected", "false");
+      });
       b.classList.add("active");
+      b.setAttribute("aria-selected", "true");
       installCmd.textContent = INSTALL_CMDS[b.dataset.install];
     });
   });
@@ -792,7 +824,11 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     currentStep = Math.max(0, Math.min(3, idx));
     chapters.forEach((c, i) => c.classList.toggle("active", i === currentStep));
     scenes.forEach((s, i) => s.classList.toggle("active", i === currentStep));
-    stagePills.forEach((p, i) => p.classList.toggle("active", i === currentStep));
+    stagePills.forEach((p) => {
+      const active = Number(p.dataset.stageBtn) === currentStep;
+      p.classList.toggle("active", active);
+      p.setAttribute("aria-selected", String(active));
+    });
     if (fromClick) {
       storyManualLock = true;
       storyRailFill.style.height = `${(currentStep + 1) * 25}%`;
@@ -823,7 +859,11 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   document.querySelectorAll("[data-demo-tab]").forEach((tab) => {
     tab.addEventListener("click", () => {
       const target = tab.dataset.demoTab;
-      document.querySelectorAll("[data-demo-tab]").forEach((t) => t.classList.toggle("active", t === tab));
+      document.querySelectorAll("[data-demo-tab]").forEach((t) => {
+        const active = t === tab;
+        t.classList.toggle("active", active);
+        t.setAttribute("aria-selected", String(active));
+      });
       demoPanelFlow.classList.toggle("active", target === "flow");
       demoPanelCompare.classList.toggle("active", target === "compare");
       if (target === "compare") {
@@ -852,7 +892,11 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   document.querySelectorAll("[data-ba-view]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const view = btn.dataset.baView;
-      document.querySelectorAll("[data-ba-view]").forEach((b) => b.classList.toggle("active", b === btn));
+      document.querySelectorAll("[data-ba-view]").forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
       baWrap.classList.toggle("show-before", view === "before");
       baWrap.classList.toggle("show-after", view === "after");
     });
@@ -997,28 +1041,35 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   const oomPct = document.getElementById("oomPct");
   const oomStatus = document.getElementById("oomStatus");
   const oomStates = [
-    { pct: 62, high: false, txt: "healthy · cpu 18.3% · pids 14" },
-    { pct: 78, high: false, txt: "rising · cpu 34.1% · pids 19" },
-    { pct: 93, high: true, txt: "WARN OOM risk ≥ 90% · alert sent" }
+    { pct: 62, high: false, txt: { en: "healthy · cpu 18.3% · pids 14", tr: "sağlıklı · cpu %18.3 · pids 14" } },
+    { pct: 78, high: false, txt: { en: "rising · cpu 34.1% · pids 19", tr: "yükseliyor · cpu %34.1 · pids 19" } },
+    { pct: 93, high: true, txt: { en: "WARN OOM risk ≥ 90% · alert sent", tr: "UYARI OOM riski ≥ %90 · bildirim atıldı" } }
   ];
   let oomIdx = 0;
-  setInterval(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    oomIdx = (oomIdx + 1) % oomStates.length;
+  function renderOomState() {
     const st = oomStates[oomIdx];
     oomFill.style.width = `${st.pct}%`;
     oomFill.classList.toggle("high", st.high);
     oomPct.textContent = `${st.pct}%`;
-    oomStatus.textContent = st.txt;
+    oomStatus.textContent = st.txt[lang];
     oomStatus.style.color = st.high ? "#fb7185" : "#a1a1aa";
+  }
+  setInterval(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    oomIdx = (oomIdx + 1) % oomStates.length;
+    renderOomState();
   }, 2800);
 
   // Provider tabs
   const provSnippet = document.getElementById("provSnippet");
   document.querySelectorAll("#provTabs button").forEach((b) => {
     b.addEventListener("click", () => {
-      document.querySelectorAll("#provTabs button").forEach((x) => x.classList.remove("active"));
+      document.querySelectorAll("#provTabs button").forEach((x) => {
+        x.classList.remove("active");
+        x.setAttribute("aria-selected", "false");
+      });
       b.classList.add("active");
+      b.setAttribute("aria-selected", "true");
       provSnippet.textContent = PROVIDER_SNIPPETS[b.dataset.prov];
     });
   });

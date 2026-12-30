@@ -770,9 +770,10 @@ func (m *AppModel) handleFollowUpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		inc := m.incidents[m.selectedIdx]
+		priorHistory := append([]llm.Message(nil), inc.FollowUps...)
 		inc.FollowUps = append(inc.FollowUps, llm.Message{Role: "user", Content: q})
 		m.followUpLoading = true
-		return m, m.runFollowUpCmd(inc, q)
+		return m, m.runFollowUpCmd(inc, priorHistory, q)
 	}
 
 	var cmd tea.Cmd
@@ -1083,7 +1084,7 @@ func (m *AppModel) buildCompactPromptForIncident(inc *Incident) string {
 	return agent.BuildCompactPrompt(inc.Event, d, m.promptBundleOpts(inc))
 }
 
-func (m *AppModel) runFollowUpCmd(inc *Incident, question string) tea.Cmd {
+func (m *AppModel) runFollowUpCmd(inc *Incident, priorHistory []llm.Message, question string) tea.Cmd {
 	if m.investigator == nil || m.provider == nil {
 		m.followUpLoading = false
 		return m.setFlash("No LLM provider configured", true)
@@ -1093,7 +1094,7 @@ func (m *AppModel) runFollowUpCmd(inc *Incident, question string) tea.Cmd {
 	if inc.Diagnosis != nil {
 		diag = *inc.Diagnosis
 	}
-	history := append([]llm.Message(nil), inc.FollowUps...)
+	history := append([]llm.Message(nil), priorHistory...)
 	inv := m.investigator
 	sid := m.sessionID
 	ctx := m.watchCtx

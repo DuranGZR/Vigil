@@ -249,3 +249,49 @@ func TestFollowUpAnswer(t *testing.T) {
 		t.Fatalf("unexpected FollowUp result: %q (%+v)", ans, usage)
 	}
 }
+
+func TestFollowUpDoesNotDuplicateTrailingUserQuestion(t *testing.T) {
+	baseHistory := []llm.Message{
+		{Role: "user", Content: "Q1"},
+		{Role: "assistant", Content: "A1"},
+	}
+	withTrailing := append(append([]llm.Message(nil), baseHistory...), llm.Message{Role: "user", Content: "Q2"})
+
+	for name, hist := range map[string][]llm.Message{
+		"without_trailing": baseHistory,
+		"with_trailing":    withTrailing,
+	} {
+		t.Run(name, func(t *testing.T) {
+			provider := &llm.FakeProvider{
+				Steps: []llm.ScriptedStep{
+					{
+						Response: llm.Response{
+							Message: llm.Message{Role: "assistant", Content: "A2"},
+							Usage:   llm.Usage{TotalTokens: 12},
+						},
+					},
+				},
+			}
+			inv := NewInvestigator(provider, tools.NewRegistry(), Config{Model: "gemini-2.5-flash"})
+			if _, _, err := inv.FollowUp(context.Background(), detect.ErrorEvent{Service: "api", Headline: "boom"}, Diagnosis{Summary: "null cart"}, hist, "Q2"); err != nil {
+				t.Fatalf("FollowUp failed: %v", err)
+			}
+			if len(provider.Requests) != 1 {
+				t.Fatalf("expected 1 LLM request, got %d", len(provider.Requests))
+			}
+			msgs := provider.Requests[0].Messages
+			if len(msgs) != 5 {
+				t.Fatalf("expected 5 messages (system, context, Q1, A1, Q2), got %d: %+v", len(msgs), msgs)
+			}
+			q2Count := 0
+			for _, msg := range msgs {
+				if msg.Role == "user" && msg.Content == "Q2" {
+					q2Count++
+				}
+			}
+			if q2Count != 1 {
+				t.Fatalf("expected Q2 exactly once, got %d in %+v", q2Count, msgs)
+			}
+		})
+	}
+}

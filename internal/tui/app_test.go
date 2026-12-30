@@ -8,6 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/DuranGZR/Vigil/internal/agent"
 	"github.com/DuranGZR/Vigil/internal/config"
 	"github.com/DuranGZR/Vigil/internal/detect"
 	"github.com/DuranGZR/Vigil/internal/docker"
@@ -300,5 +301,75 @@ func TestWrapPreserveNewlinesWordBoundary(t *testing.T) {
 	wrapped := wrapPreserveNewlines(longToken, 20)
 	if len(wrapped) != 3 || wrapped[0] != strings.Repeat("a", 20) || wrapped[2] != strings.Repeat("a", 10) {
 		t.Fatalf("unexpected long-token wrap: %v", wrapped)
+	}
+}
+
+func TestFollowUpKeyDoesNotDuplicateQuestionToLLM(t *testing.T) {
+	provider := &llm.FakeProvider{
+		Steps: []llm.ScriptedStep{
+			{
+				Response: llm.Response{
+					Message: llm.Message{Role: "assistant", Content: "Optional chaining fixes guest checkout."},
+					Usage:   llm.Usage{TotalTokens: 32},
+				},
+			},
+		},
+	}
+	target := docker.Target{
+		Kind:       docker.TargetKindContainer,
+		Name:       "shop-api",
+		Containers: []docker.ContainerInfo{{ID: "c1", Name: "shop-api"}},
+	}
+
+	m := NewAppModel(context.Background(), Options{
+		Config:   config.Default(),
+		Provider: provider,
+		Notifier: notify.NewDispatcher(false, false, nil),
+	})
+	_ = m.attachTarget(target)
+	m.incidents = []*Incident{{
+		Event: detect.ErrorEvent{
+			ID:        "e1",
+			Signature: "sig-1",
+			Service:   "api",
+			Severity:  detect.SeverityError,
+			Headline:  "TypeError: reading discount",
+			Timestamp: time.Now(),
+		},
+		Count:     1,
+		State:     IncidentDiagnosed,
+		Diagnosis: &agent.Diagnosis{Summary: "cart.promo is undefined"},
+	}}
+	m.sigIndex["sig-1"] = 0
+	m.selectedIdx = 0
+
+	// Open follow-up input with '?', type question, and submit with Enter.
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	if !m.followUpOpen {
+		t.Fatal("expected followUpOpen=true on '?'")
+	}
+	q := "Could this hit guest checkout?"
+	m.followUpInput.SetValue(q)
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("expected follow-up command on Enter")
+	}
+	msg := cmd()
+	_, _ = m.Update(msg)
+
+	if len(provider.Requests) != 1 {
+		t.Fatalf("expected 1 LLM request, got %d", len(provider.Requests))
+	}
+	seen := 0
+	for _, mmsg := range provider.Requests[0].Messages {
+		if mmsg.Role == "user" && mmsg.Content == q {
+			seen++
+		}
+	}
+	if seen != 1 {
+		t.Fatalf("expected follow-up question exactly once in LLM request, got %d: %+v", seen, provider.Requests[0].Messages)
+	}
+	if got := len(m.incidents[0].FollowUps); got != 2 {
+		t.Fatalf("expected 2 follow-up messages (user + assistant), got %d: %+v", got, m.incidents[0].FollowUps)
 	}
 }

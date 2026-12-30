@@ -204,13 +204,20 @@ func (inv *Investigator) FollowUp(ctx context.Context, ev detect.ErrorEvent, dia
 		llm.Message{Role: "user", Content: fmt.Sprintf("Incident context:\n%s\n\nPrevious diagnosis:\nSummary: %s\nRoot cause: %s\nLocation: %s:%d\nSuggested fix: %s",
 			formatInitialEventPrompt(ev), diag.Summary, diag.RootCause, diag.AffectedFile, diag.AffectedLine, diag.SuggestedFix)},
 	)
-	for _, h := range history {
+	alreadyTrailing := false
+	for i, h := range history {
+		scrubbed := redact.Scrub(h.Content)
 		msgs = append(msgs, llm.Message{
 			Role:    h.Role,
-			Content: redact.Scrub(h.Content),
+			Content: scrubbed,
 		})
+		if i == len(history)-1 && h.Role == "user" && strings.TrimSpace(scrubbed) == q {
+			alreadyTrailing = true
+		}
 	}
-	msgs = append(msgs, llm.Message{Role: "user", Content: q})
+	if !alreadyTrailing {
+		msgs = append(msgs, llm.Message{Role: "user", Content: q})
+	}
 
 	toolDefs := inv.toolDefinitions()
 	var totalUsage llm.Usage

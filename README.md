@@ -6,7 +6,8 @@
 
 <p>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-09090b?style=flat-square&amp;labelColor=18181b" /></a>
-  <img alt="Version: v1.0.0" src="https://img.shields.io/badge/version-v1.0.0-10b981?style=flat-square&amp;labelColor=18181b" />
+  <img alt="Version: v1.0.1" src="https://img.shields.io/badge/version-v1.0.1-10b981?style=flat-square&amp;labelColor=18181b" />
+  <a href="https://github.com/DuranGZR/Vigil/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/DuranGZR/Vigil/ci.yml?branch=main&amp;style=flat-square&amp;label=ci&amp;labelColor=18181b" /></a>
   <img alt="Go: 1.26+" src="https://img.shields.io/badge/go-1.26+-a1a1aa?style=flat-square&amp;labelColor=18181b" />
   <img alt="Mode: Read-Only" src="https://img.shields.io/badge/tools-read--only-e11d48?style=flat-square&amp;labelColor=18181b" />
   <img alt="Platform: Windows · macOS · Linux" src="https://img.shields.io/badge/platform-win%20%7C%20mac%20%7C%20linux-71717a?style=flat-square&amp;labelColor=18181b" />
