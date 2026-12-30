@@ -1,0 +1,75 @@
+package main
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"vigil/internal/agent"
+	"vigil/internal/detect"
+	"vigil/internal/history"
+)
+
+func TestHistorySubcommandAcceptsPersistentSrcFlag(t *testing.T) {
+	dir := t.TempDir()
+	store := history.NewStore(dir)
+	ev := detect.ErrorEvent{
+		Signature: "abcdef1234567890",
+		Service:   "api",
+		Severity:  detect.SeverityError,
+		Headline:  "boom in checkout",
+		Timestamp: time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC),
+	}
+	if _, err := store.Save(ev, agent.Diagnosis{Summary: "checkout crash"}); err != nil {
+		t.Fatalf("seed history report: %v", err)
+	}
+
+	origStdout := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = w
+
+	cmd := newRootCmd()
+	cmd.SetArgs([]string{"history", "--src", dir})
+	execErr := cmd.Execute()
+
+	_ = w.Close()
+	os.Stdout = origStdout
+	var out bytes.Buffer
+	_, _ = io.Copy(&out, r)
+	_ = r.Close()
+
+	if execErr != nil {
+		t.Fatalf("vigil history --src failed: %v", execErr)
+	}
+	if !strings.Contains(out.String(), "checkout crash") {
+		t.Fatalf("expected saved summary in output, got %q", out.String())
+	}
+}
+
+func TestLoadDotEnvRespectsExistingValues(t *testing.T) {
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	if err := os.WriteFile(envPath, []byte("VIGIL_TEST_EXISTING=from-file\nVIGIL_TEST_FALLBACK=\"loaded-ok\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("VIGIL_TEST_EXISTING", "from-env")
+	_ = os.Unsetenv("VIGIL_TEST_FALLBACK")
+	t.Cleanup(func() { _ = os.Unsetenv("VIGIL_TEST_FALLBACK") })
+
+	loadDotEnv(envPath)
+
+	if got := os.Getenv("VIGIL_TEST_EXISTING"); got != "from-env" {
+		t.Fatalf("VIGIL_TEST_EXISTING = %q, want from-env", got)
+	}
+	if got := os.Getenv("VIGIL_TEST_FALLBACK"); got != "loaded-ok" {
+		t.Fatalf("VIGIL_TEST_FALLBACK = %q, want loaded-ok", got)
+	}
+}

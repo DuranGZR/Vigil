@@ -1,0 +1,405 @@
+package detect
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestRingBuffer(t *testing.T) {
+	rb := NewRingBuffer[int](3)
+	if rb.Len() != 0 || rb.Snapshot() != nil {
+		t.Fatalf("expected empty ring buffer")
+	}
+
+	rb.Push(1)
+	rb.Push(2)
+	rb.Push(3)
+	rb.Push(4)
+
+	if rb.Len() != 3 {
+		t.Fatalf("Len() = %d, want 3", rb.Len())
+	}
+	got := rb.Snapshot()
+	want := []int{2, 3, 4}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("Snapshot()[%d] = %d, want %d (full=%v)", i, got[i], want[i], got)
+		}
+	}
+	last2 := rb.Last(2)
+	if len(last2) != 2 || last2[0] != 3 || last2[1] != 4 {
+		t.Fatalf("Last(2) = %v, want [3 4]", last2)
+	}
+}
+
+func TestNormalizeAndSignatureStability(t *testing.T) {
+	a := "2026-12-30T09:00:01.123Z user 550e8400-e29b-41d4-a716-446655440000 at 10.0.0.15 order 98123 ptr 0xdeadbeef failed"
+	b := "2026-12-30T11:22:33.999Z user 123e4567-e89b-12d3-a456-426614174000 at 192.168.1.9 order 102 ptr 0xcafebabe failed"
+
+	na := Normalize(a)
+	nb := Normalize(b)
+	if na != nb {
+		t.Fatalf("Normalize mismatch:\n a=%q\n b=%q", na, nb)
+	}
+
+	sigA := Signature("api", a)
+	sigB := Signature("api", b)
+	if sigA != sigB {
+		t.Fatalf("expected identical signatures, got %s vs %s", sigA, sigB)
+	}
+	if len(sigA) != 16 {
+		t.Fatalf("expected 16-char hex signature, got %d (%s)", len(sigA), sigA)
+	}
+	if sigA == Signature("worker", a) {
+		t.Fatalf("different services should produce different signatures")
+	}
+}
+
+func TestExtractSourceRef(t *testing.T) {
+	cases := []struct {
+		name     string
+		block    string
+		wantFile string
+		wantLine int
+		wantOK   bool
+	}{
+		{
+			name: "python prefers app frame over stdlib",
+			block: `Traceback (most recent call last):
+  File "/usr/lib/python3.12/json/__init__.py", line 293, in loads
+    return _default_decoder.decode(s)
+  File "/app/src/orders.py", line 42, in calculate
+    return cart["discount"]
+KeyError: 'discount'`,
+			wantFile: "/app/src/orders.py",
+			wantLine: 42,
+			wantOK:   true,
+		},
+		{
+			name: "node prefers app frame over node_modules",
+			block: `TypeError: Cannot read properties of undefined (reading 'discount')
+    at validate (/app/node_modules/zod/lib/index.js:99:12)
+    at createOrder (/app/src/orders.ts:42:17)`,
+			wantFile: "/app/src/orders.ts",
+			wantLine: 42,
+			wantOK:   true,
+		},
+		{
+			name: "go panic extracts app file",
+			block: `panic: runtime error: invalid memory address
+main.handleRequest(0x0)
+	/app/cmd/api/main.go:88 +0x42`,
+			wantFile: "/app/cmd/api/main.go",
+			wantLine: 88,
+			wantOK:   true,
+		},
+		{
+			name:   "no file ref",
+			block:  "ERROR database connection refused",
+			wantOK: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f, line, ok := ExtractSourceRef(tc.block)
+			if ok != tc.wantOK {
+				t.Fatalf("ok = %v, want %v (file=%q line=%d)", ok, tc.wantOK, f, line)
+			}
+			if !ok {
+				return
+			}
+			if f != tc.wantFile || line != tc.wantLine {
+				t.Fatalf("got %s:%d, want %s:%d", f, line, tc.wantFile, tc.wantLine)
+			}
+		})
+	}
+}
+
+func TestAssemblerPythonTraceback(t *testing.T) {
+	asm := NewAssembler()
+	base := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+
+	feed := []string{
+		"INFO starting request /checkout",
+		"Traceback (most recent call last):",
+		`  File "/app/src/orders.py", line 42, in checkout`,
+		"    return cart['discount']",
+		"KeyError: 'discount'",
+	}
+
+	var events []ErrorEvent
+	for i, line := range feed {
+		if ev := asm.Ingest(LogEntry{
+			ContainerID:   "c1",
+			ContainerName: "api",
+			Service:       "api",
+			Timestamp:     base.Add(time.Duration(i) * time.Second),
+			Message:       line,
+		}); ev != nil {
+			events = append(events, *ev)
+		}
+	}
+
+	if len(events) != 1 {
+		t.Fatalf("expected 1 event, got %d", len(events))
+	}
+	ev := events[0]
+	if ev.Severity != SeverityFatal {
+		t.Fatalf("Severity = %s, want FATAL", ev.Severity)
+	}
+	if ev.Headline != "KeyError: 'discount'" {
+		t.Fatalf("Headline = %q, want KeyError: 'discount'", ev.Headline)
+	}
+	if ev.SourceFile != "/app/src/orders.py" || ev.SourceLine != 42 {
+		t.Fatalf("SourceRef = %s:%d, want /app/src/orders.py:42", ev.SourceFile, ev.SourceLine)
+	}
+	if len(ev.ContextLines) != 1 || !strings.Contains(ev.ContextLines[0], "starting request") {
+		t.Fatalf("unexpected ContextLines: %v", ev.ContextLines)
+	}
+}
+
+func TestAssemblerNodeStackAndFlush(t *testing.T) {
+	asm := NewAssembler()
+	base := time.Now()
+
+	if ev := asm.Ingest(LogEntry{ContainerID: "c1", Service: "web", Timestamp: base, Message: "INFO healthy"}); ev != nil {
+		t.Fatalf("INFO line should not produce an error")
+	}
+	if ev := asm.Ingest(LogEntry{ContainerID: "c1", Service: "web", Timestamp: base, Message: "TypeError: Cannot read 'discount' of undefined"}); ev != nil {
+		t.Fatalf("error headline should buffer for stack continuation")
+	}
+	if ev := asm.Ingest(LogEntry{ContainerID: "c1", Service: "web", Timestamp: base, Message: "    at checkout (/app/src/orders.ts:42:9)"}); ev != nil {
+		t.Fatalf("stack frame should attach to active event")
+	}
+
+	// Non-continuation line flushes the active event.
+	ev := asm.Ingest(LogEntry{ContainerID: "c1", Service: "web", Timestamp: base, Message: "INFO listening"})
+	if ev == nil {
+		t.Fatalf("expected flushed Node error event")
+	}
+	if ev.SourceFile != "/app/src/orders.ts" || ev.SourceLine != 42 {
+		t.Fatalf("got %s:%d, want /app/src/orders.ts:42", ev.SourceFile, ev.SourceLine)
+	}
+	if !strings.Contains(ev.RawBlock, "at checkout") {
+		t.Fatalf("RawBlock missing continuation frame: %q", ev.RawBlock)
+	}
+}
+
+func TestAssemblerGoPanicAndJSONError(t *testing.T) {
+	asm := NewAssembler()
+	base := time.Now()
+
+	_ = asm.Ingest(LogEntry{ContainerID: "g1", Service: "svc", Timestamp: base, Message: "panic: nil pointer dereference"})
+	_ = asm.Ingest(LogEntry{ContainerID: "g1", Service: "svc", Timestamp: base, Message: "main.run()"})
+	_ = asm.Ingest(LogEntry{ContainerID: "g1", Service: "svc", Timestamp: base, Message: "/app/main.go:21 +0x10"})
+	stale := asm.FlushStale(base.Add(2*time.Second), time.Second)
+	if len(stale) != 1 || stale[0].SourceFile != "/app/main.go" || stale[0].SourceLine != 21 {
+		t.Fatalf("unexpected stale flush result: %+v", stale)
+	}
+
+	_ = asm.Ingest(LogEntry{ContainerID: "j1", Service: "api", Timestamp: base, Message: `{"level":"info","msg":"ok"}`})
+	_ = asm.Ingest(LogEntry{ContainerID: "j1", Service: "api", Timestamp: base, Message: `{"level":"error","msg":"db timeout"}`})
+	flushed := asm.Flush()
+	if len(flushed) != 1 || flushed[0].Headline != "db timeout" {
+		t.Fatalf("expected single JSON error 'db timeout', got %+v", flushed)
+	}
+}
+
+func TestGateDedupCooldownAndCircuitBreaker(t *testing.T) {
+	now := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+	gate := NewGate(60*time.Second, 2, func() time.Time { return now })
+
+	d1 := gate.Evaluate("sig-a")
+	if !d1.AllowLLM || d1.IsDuplicate || d1.Count != 1 {
+		t.Fatalf("unexpected d1: %+v", d1)
+	}
+
+	// Same signature inside cooldown is suppressed and counted.
+	now = now.Add(10 * time.Second)
+	d2 := gate.Evaluate("sig-a")
+	if d2.AllowLLM || !d2.IsDuplicate || d2.Count != 2 {
+		t.Fatalf("unexpected d2: %+v", d2)
+	}
+
+	// Second distinct signature allowed (reaches budget 2/min).
+	d3 := gate.Evaluate("sig-b")
+	if !d3.AllowLLM || d3.Count != 1 {
+		t.Fatalf("unexpected d3: %+v", d3)
+	}
+
+	// Third distinct signature inside 1 min triggers circuit breaker.
+	d4 := gate.Evaluate("sig-c")
+	if d4.AllowLLM || !strings.Contains(d4.SuppressionReason, "circuit breaker") {
+		t.Fatalf("expected circuit breaker suppression, got %+v", d4)
+	}
+
+	// Manual ForceAllow bypasses cooldown and circuit breaker.
+	df := gate.ForceAllow("sig-a")
+	if !df.AllowLLM {
+		t.Fatalf("expected ForceAllow to bypass limits, got %+v", df)
+	}
+
+	// After cooldown and 1-minute window pass, sig-a is allowed again.
+	now = now.Add(61 * time.Second)
+	d5 := gate.Evaluate("sig-a")
+	if !d5.AllowLLM || d5.Count != 3 {
+		t.Fatalf("expected sig-a allowed after cooldown, got %+v", d5)
+	}
+}
+
+func TestIgnoreListLoadSaveAndMatch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), IgnoreFileName)
+
+	// Missing file returns empty list cleanly.
+	il, err := LoadIgnoreFile(path)
+	if err != nil || il.Len() != 0 {
+		t.Fatalf("expected empty list for missing file, len=%d err=%v", il.Len(), err)
+	}
+
+	if err := os.WriteFile(path, []byte("# comment\nhealthcheck timeout\nre:retryable\\s+503\nsig:deadbeef12345678\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	il, err = LoadIgnoreFile(path)
+	if err != nil {
+		t.Fatalf("LoadIgnoreFile failed: %v", err)
+	}
+	if il.Len() != 3 {
+		t.Fatalf("expected 3 rules, got %d", il.Len())
+	}
+
+	if !il.Matches(ErrorEvent{Headline: "HealthCheck timeout reached"}) {
+		t.Fatal("expected substring ignore match")
+	}
+	if !il.Matches(ErrorEvent{Headline: "upstream retryable  503"}) {
+		t.Fatal("expected regex ignore match")
+	}
+	if !il.Matches(ErrorEvent{Signature: "deadbeef12345678", Headline: "other"}) {
+		t.Fatal("expected signature ignore match")
+	}
+	if il.Matches(ErrorEvent{Signature: "other", Headline: "real crash"}) {
+		t.Fatal("unexpected ignore match for real crash")
+	}
+
+	if err := il.AddSignature("cafebabe00001111", "expected dev warning"); err != nil {
+		t.Fatalf("AddSignature failed: %v", err)
+	}
+	// Reload from disk to verify persistence.
+	reloaded, err := LoadIgnoreFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reloaded.Matches(ErrorEvent{Signature: "cafebabe00001111"}) {
+		t.Fatal("expected persisted signature to match after reload")
+	}
+}
+
+func TestActivityTrackerSparklineAndSpike(t *testing.T) {
+	tr := NewActivityTracker()
+	base := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+
+	// Record baseline of 1 event per bucket for 3 earlier buckets.
+	tr.Record(base)
+	tr.Record(base.Add(10 * time.Second))
+	tr.Record(base.Add(20 * time.Second))
+	bars, spike := tr.Render(base.Add(20 * time.Second))
+	if len([]rune(bars)) != sparkBuckets {
+		t.Fatalf("expected %d glyphs, got %d (%q)", sparkBuckets, len([]rune(bars)), bars)
+	}
+	if spike {
+		t.Fatalf("baseline activity should not trigger spike: %q", bars)
+	}
+
+	// Spike latest bucket with 5 events (>= 3 and >= 3x baseline mean of 1).
+	latest := base.Add(30 * time.Second)
+	for i := 0; i < 5; i++ {
+		tr.Record(latest)
+	}
+	bars, spike = tr.Render(latest)
+	if !spike {
+		t.Fatalf("expected spike to be detected: %q", bars)
+	}
+	if !strings.HasSuffix(bars, "█") {
+		t.Fatalf("expected latest bucket to render tallest block, got %q", bars)
+	}
+}
+
+func TestAssemblerStripsANSIAndPreservesRealInfoWordErrors(t *testing.T) {
+	asm := NewAssembler()
+	base := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+
+	// ANSI-colored JSON error must parse and keep clean headline.
+	_ = asm.Ingest(LogEntry{
+		ContainerID: "c-ansi-json",
+		Service:     "api",
+		Timestamp:   base,
+		Message:     "\x1b[31m{\"level\":\"error\",\"msg\":\"db timeout\"}\x1b[0m",
+	})
+	// ANSI-colored stacktrace must extract clean SourceFile/SourceLine.
+	_ = asm.Ingest(LogEntry{
+		ContainerID: "c-ansi-stack",
+		Service:     "web",
+		Timestamp:   base,
+		Message:     "\x1b[31mTypeError: boom\x1b[0m",
+	})
+	_ = asm.Ingest(LogEntry{
+		ContainerID: "c-ansi-stack",
+		Service:     "web",
+		Timestamp:   base,
+		Message:     "\x1b[2m    at checkout (/app/src/orders.ts:42:9)\x1b[0m",
+	})
+	// Real errors containing user_info or lowercase info must NOT be dropped.
+	_ = asm.Ingest(LogEntry{
+		ContainerID: "c-user-info",
+		Service:     "auth",
+		Timestamp:   base,
+		Message:     "2026-12-30 ERROR failed to load user_info",
+	})
+	_ = asm.Ingest(LogEntry{
+		ContainerID: "c-lower-info",
+		Service:     "shop",
+		Timestamp:   base,
+		Message:     "ERROR missing info in checkout",
+	})
+	// Benign INFO lines mentioning error=0 / errors=0 must remain ignored.
+	_ = asm.Ingest(LogEntry{
+		ContainerID: "c-ok-1",
+		Service:     "api",
+		Timestamp:   base,
+		Message:     "10:00:01 INFO startup complete error=0",
+	})
+	_ = asm.Ingest(LogEntry{
+		ContainerID: "c-ok-2",
+		Service:     "api",
+		Timestamp:   base,
+		Message:     `level=info msg="errors=0"`,
+	})
+
+	events := asm.Flush()
+	if len(events) != 4 {
+		t.Fatalf("expected 4 error events, got %d: %+v", len(events), events)
+	}
+
+	var sawJSON, sawStack, sawUserInfo, sawLowerInfo bool
+	for _, ev := range events {
+		if strings.ContainsRune(ev.RawBlock, '\x1b') || strings.ContainsRune(ev.Headline, '\x1b') {
+			t.Fatalf("ANSI escape leaked into event: %+v", ev)
+		}
+		switch ev.ContainerID {
+		case "c-ansi-json":
+			sawJSON = ev.Severity == SeverityError && ev.Headline == "db timeout"
+		case "c-ansi-stack":
+			sawStack = ev.SourceFile == "/app/src/orders.ts" && ev.SourceLine == 42
+		case "c-user-info":
+			sawUserInfo = ev.Severity == SeverityError
+		case "c-lower-info":
+			sawLowerInfo = ev.Severity == SeverityError
+		}
+	}
+	if !sawJSON || !sawStack || !sawUserInfo || !sawLowerInfo {
+		t.Fatalf("missing expected events: json=%t stack=%t userInfo=%t lowerInfo=%t", sawJSON, sawStack, sawUserInfo, sawLowerInfo)
+	}
+}

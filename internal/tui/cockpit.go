@@ -1,0 +1,829 @@
+package tui
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/lipgloss"
+
+	"vigil/internal/agent"
+	"vigil/internal/detect"
+)
+
+func renderCockpitView(m *AppModel) string {
+	w := m.width
+	if w < 70 {
+		w = 80
+	}
+	h := m.height
+	if h < 20 {
+		h = 24
+	}
+
+	header := renderCockpitHeader(m, w)
+	footerItems := cockpitFooterItems
+	if m.promptPreviewOpen {
+		footerItems = promptPreviewFooterItems
+	}
+	footer := renderFooterBar(w, footerItems)
+
+	bodyH := h - 2
+	if bodyH < 12 {
+		bodyH = 12
+	}
+
+	// Clean asymmetric split: 38% left (incidents + live tail), 62% right (diagnosis + fix prompt).
+	leftOuterW := w * 38 / 100
+	if leftOuterW < 34 {
+		leftOuterW = 34
+	}
+	if leftOuterW > 56 {
+		leftOuterW = 56
+	}
+	rightOuterW := w - leftOuterW
+
+	incOuterH := bodyH * 56 / 100
+	if incOuterH < 7 {
+		incOuterH = 7
+	}
+	logOuterH := bodyH - incOuterH
+
+	incPanel := renderIncidentsPanel(m, leftOuterW, incOuterH)
+	logPanel := renderLiveLogPanel(m, leftOuterW, logOuterH)
+	leftCol := lipgloss.JoinVertical(lipgloss.Left, incPanel, logPanel)
+
+	rightPanel := renderDiagnosisPanel(m, rightOuterW, bodyH)
+	mainRow := lipgloss.JoinHorizontal(lipgloss.Top, leftCol, rightPanel)
+
+	return lipgloss.JoinVertical(lipgloss.Left, header, mainRow, footer)
+}
+
+func renderCockpitHeader(m *AppModel, width int) string {
+	targetName := "detached"
+	if m.activeTarget != nil {
+		targetName = m.activeTarget.Name
+	}
+
+	var status string
+	switch {
+	case m.analyzingCount > 0:
+		status = styleAmberText.Render("●") + " " + styleSecondary.Render("analyzing")
+	case m.streamErr != "":
+		status = styleCrimsonText.Render("●") + " " + styleCrimsonSoft.Render("stream err")
+	case m.activeTarget != nil:
+		status = styleEmeraldText.Render("●") + " " + styleSecondary.Render("watching")
+	default:
+		status = styleDim.Render("● idle")
+	}
+
+	left := styleBrand.Render("◈ vigil") +
+		styleDim.Render("  /  ") +
+		styleText.Render(targetName) +
+		styleDim.Render("   ") +
+		status
+
+	if m.confirmRestartTarget != "" {
+		left += styleDim.Render("   ") + styleAmberText.Bold(true).Render("restart "+m.confirmRestartTarget+"? y/n")
+	} else if m.flashMsg != "" {
+		msg := truncateRunes(m.flashMsg, 32)
+		if m.flashIsErr {
+			left += styleDim.Render("   ") + styleCrimsonSoft.Render("▲ "+msg)
+		} else {
+			left += styleDim.Render("   ") + styleEmeraldText.Render("✓ "+msg)
+		}
+	} else if m.filterQuery != "" {
+		left += styleDim.Render("   ") + styleSecondary.Render("filter: "+truncateRunes(m.filterQuery, 18))
+	} else if m.notifier != nil && m.notifier.IsMuted() {
+		left += styleDim.Render("   ") + styleAmberText.Render("muted")
+	}
+
+	parts := []string{}
+	if res := formatResourceSummary(m); res != "" {
+		parts = append(parts, res)
+	}
+	parts = append(parts,
+		styleMuted.Render(strconv.Itoa(m.linesSeen)+" lines"),
+		styleText.Render(strconv.Itoa(len(m.incidents)))+styleMuted.Render(" errs"),
+		styleMuted.Render(strconv.Itoa(m.totalTokens)+" tok"),
+	)
+	sep := styleDim.Render(" · ")
+	metrics := strings.Join(parts, sep)
+	withModel := metrics + sep + styleDim.Render(m.cfg.Model)
+	if lipgloss.Width(left)+lipgloss.Width(withModel)+2 <= width-2 {
+		metrics = withModel
+	}
+
+	return styleHeaderBar.Width(width).Render(joinLeftRight(left, metrics, width-2))
+}
+
+func formatResourceSummary(m *AppModel) string {
+	if len(m.statsByID) == 0 {
+		return ""
+	}
+	var totalCPU float64
+	var maxMem float64
+	for _, st := range m.statsByID {
+		totalCPU += st.CPUPercent
+		if st.MemPercent > maxMem {
+			maxMem = st.MemPercent
+		}
+	}
+	cpuText := styleMuted.Render(fmt.Sprintf("cpu %.1f%%", totalCPU))
+	memRaw := fmt.Sprintf("mem %.0f%%", maxMem)
+	var memText string
+	switch {
+	case maxMem >= 92:
+		memText = styleCrimsonText.Bold(true).Render(memRaw)
+	case maxMem >= 85:
+		memText = styleAmberText.Render(memRaw)
+	default:
+		memText = styleMuted.Render(memRaw)
+	}
+	return cpuText + styleDim.Render("  ") + memText
+}
+
+func renderIncidentsPanel(m *AppModel, outerW, outerH int) string {
+	innerW := outerW - 4
+	innerH := outerH - 2
+	if innerH < 3 {
+		innerH = 3
+	}
+
+	var b strings.Builder
+	visible := m.filteredIncidentIndices()
+	countLabel := fmt.Sprintf("  %d", len(visible))
+	if m.filterQuery != "" {
+		countLabel = fmt.Sprintf("  %d/%d", len(visible), len(m.incidents))
+	}
+	b.WriteString(styleSectionTitle.Render("INCIDENTS") + styleDim.Render(countLabel))
+	b.WriteString("\n\n")
+
+	if m.filterOpen {
+		b.WriteString(m.filterInput.View())
+		b.WriteString("\n" + styleHairline.Render(strings.Repeat("─", innerW)) + "\n")
+	}
+
+	if len(m.incidents) == 0 {
+		b.WriteString(styleEmeraldText.Render("● ") + styleSecondary.Render("no errors detected"))
+		b.WriteString("\n")
+		b.WriteString(styleDim.Render("watching live stream at 0 tokens"))
+		b.WriteString("\n")
+		b.WriteString(styleDim.Render("press h to scan the last 5 minutes"))
+		return panelStyle(outerW, innerH, false).Render(b.String())
+	}
+
+	if len(visible) == 0 {
+		b.WriteString(styleDim.Render("no incidents match filter"))
+		return panelStyle(outerW, innerH, false).Render(b.String())
+	}
+
+	maxRows := (innerH - 2) / 4
+	if m.filterOpen {
+		maxRows = (innerH - 4) / 4
+	}
+	if maxRows < 1 {
+		maxRows = 1
+	}
+
+	selPos := 0
+	for pos, realIdx := range visible {
+		if realIdx == m.selectedIdx {
+			selPos = pos
+			break
+		}
+	}
+	start := 0
+	if selPos >= maxRows {
+		start = selPos - maxRows + 1
+	}
+	end := start + maxRows
+	if end > len(visible) {
+		end = len(visible)
+	}
+
+	now := time.Now()
+	for pos := start; pos < end; pos++ {
+		realIdx := visible[pos]
+		inc := m.incidents[realIdx]
+		b.WriteString(renderIncidentItem(inc, innerW, realIdx == m.selectedIdx, now))
+		if pos < end-1 {
+			b.WriteString("\n" + styleHairline.Render(strings.Repeat("─", innerW)) + "\n")
+		}
+	}
+
+	return panelStyle(outerW, innerH, false).Render(clampLines(b.String(), innerH))
+}
+
+func renderIncidentItem(inc *Incident, innerW int, selected bool, now time.Time) string {
+	gutter := "  "
+	if selected {
+		gutter = styleCrimsonText.Render("▎ ")
+	}
+
+	dot := renderSeverityDot(inc.Event.Severity)
+	sevLabel := styleMuted.Render(strings.ToLower(string(inc.Event.Severity)))
+	svc := styleText.Bold(selected).Render(inc.Event.Service)
+	count := styleSecondary.Render(fmt.Sprintf("×%d", inc.Count))
+	ts := styleDim.Render(inc.Event.Timestamp.Format("15:04"))
+
+	var state string
+	switch inc.State {
+	case IncidentAnalyzing:
+		state = styleAmberText.Render(" · analyzing")
+	case IncidentFailed:
+		state = styleCrimsonSoft.Render(" · failed")
+	case IncidentSuppressed:
+		state = styleDim.Render(" · cooldown")
+	}
+
+	spark := ""
+	if inc.Activity != nil {
+		bars, isSpike := inc.Activity.Render(now)
+		if isSpike {
+			spark = styleCrimsonSoft.Render(bars)
+		} else {
+			spark = styleDim.Render(bars)
+		}
+	}
+
+	leftMeta := fmt.Sprintf("%s%s %s  %s  %s  %s%s", gutter, dot, svc, sevLabel, count, ts, state)
+	line1 := leftMeta
+	if spark != "" && innerW >= lipgloss.Width(leftMeta)+lipgloss.Width(spark)+2 {
+		line1 = joinLeftRight(leftMeta, spark, innerW)
+	}
+	line2 := gutter + styleSubtext.Render(truncateRunes(inc.Event.Headline, innerW-3))
+
+	loc := ""
+	if inc.Event.SourceFile != "" {
+		loc = fmt.Sprintf("%s:%d", shortPath(inc.Event.SourceFile), inc.Event.SourceLine)
+	} else if inc.SuppressedWhy != "" {
+		loc = inc.SuppressedWhy
+	}
+	line3 := gutter + styleDim.Render(truncateRunes(loc, innerW-3))
+
+	block := line1 + "\n" + line2 + "\n" + line3
+	st := lipgloss.NewStyle().Width(innerW)
+	if selected {
+		st = st.Background(colorSelected)
+	}
+	return st.Render(block)
+}
+
+func renderLiveLogPanel(m *AppModel, outerW, outerH int) string {
+	innerW := outerW - 4
+	innerH := outerH - 2
+	if innerH < 3 {
+		innerH = 3
+	}
+
+	var b strings.Builder
+	b.WriteString(styleSectionTitle.Render("STREAM") + styleDim.Render("  live"))
+	b.WriteString("\n\n")
+
+	available := innerH - 2
+	if available < 1 {
+		available = 1
+	}
+
+	lines := m.logRing.Snapshot()
+	if q := strings.ToLower(strings.TrimSpace(m.filterQuery)); q != "" {
+		filtered := make([]string, 0, len(lines))
+		for _, l := range lines {
+			if strings.Contains(strings.ToLower(l), q) {
+				filtered = append(filtered, l)
+			}
+		}
+		lines = filtered
+	}
+	if len(lines) > available {
+		lines = lines[len(lines)-available:]
+	}
+	if len(lines) == 0 {
+		if m.filterQuery != "" {
+			b.WriteString(styleDim.Render("no log lines match filter"))
+		} else {
+			b.WriteString(styleDim.Render("waiting for log lines..."))
+		}
+	} else {
+		for i, l := range lines {
+			b.WriteString(formatLiveLogLine(l, innerW))
+			if i < len(lines)-1 {
+				b.WriteString("\n")
+			}
+		}
+	}
+
+	return panelStyle(outerW, innerH, false).Render(clampLines(b.String(), innerH))
+}
+
+func formatLiveLogLine(line string, width int) string {
+	upper := strings.ToUpper(line)
+	clipped := truncateRunes(line, width)
+	switch {
+	case strings.Contains(upper, "FATAL") || strings.Contains(upper, "PANIC") || strings.Contains(upper, "TRACEBACK"):
+		return styleCrimsonText.Render(clipped)
+	case strings.Contains(upper, "ERROR") || strings.Contains(upper, "EXCEPTION") || strings.Contains(upper, "TYPEERROR"):
+		return styleCrimsonSoft.Render(clipped)
+	case strings.Contains(upper, "WARN"):
+		return styleAmberText.Render(clipped)
+	default:
+		return styleDim.Render(clipped)
+	}
+}
+
+func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
+	innerW := outerW - 4
+	innerH := outerH - 2
+	if innerH < 6 {
+		innerH = 6
+	}
+
+	if len(m.incidents) == 0 || m.selectedIdx < 0 || m.selectedIdx >= len(m.incidents) {
+		var empty strings.Builder
+		empty.WriteString(styleSectionTitle.Render("DIAGNOSIS"))
+		empty.WriteString("\n\n")
+		empty.WriteString(styleSecondary.Render("Waiting for an error, crash, or OOM event."))
+		empty.WriteString("\n\n")
+		empty.WriteString(styleDim.Render("01  assemble stacktrace & deduplicate spam"))
+		empty.WriteString("\n")
+		empty.WriteString(styleDim.Render("02  inspect source code, git diff & sibling logs"))
+		empty.WriteString("\n")
+		empty.WriteString(styleDim.Render("03  prepare copy-ready [y] AI Fix Prompt"))
+		empty.WriteString("\n")
+		empty.WriteString(styleDim.Render("04  send quiet desktop toast notification"))
+		return panelStyle(outerW, innerH, false).Render(empty.String())
+	}
+
+	inc := m.incidents[m.selectedIdx]
+	if m.promptPreviewOpen {
+		return renderPromptPreviewPanel(m, inc, outerW, innerW, innerH)
+	}
+	var b strings.Builder
+
+	// Minimal single-line header: DIAGNOSIS · src/orders.ts:42
+	hdr := styleSectionTitle.Render("DIAGNOSIS")
+	if loc := incidentLocation(inc); loc != "" {
+		hdr += styleDim.Render("  ·  ") + styleText.Bold(true).Render(shortPath(loc))
+	}
+	hdr += styleDim.Render("  ·  ") + renderSeverityDot(inc.Event.Severity) + " " + styleMuted.Render(strings.ToLower(string(inc.Event.Severity)))
+	b.WriteString(hdr)
+	b.WriteString("\n")
+
+	switch inc.State {
+	case IncidentAnalyzing:
+		b.WriteString("\n")
+		b.WriteString(styleAmberText.Render("● ") + styleText.Render("investigating with read-only tools..."))
+		b.WriteString("\n")
+		b.WriteString(styleDim.Render("read_file · search_code · git_diff · docker_logs"))
+		b.WriteString("\n\n")
+		b.WriteString(styleLabel.Render("RAW ERROR"))
+		b.WriteString("\n")
+		b.WriteString(renderWrappedBlock(inc.Event.RawBlock, innerW, 8, styleSecondary))
+		return panelStyle(outerW, innerH, true).Render(clampLines(b.String(), innerH))
+	case IncidentFailed:
+		b.WriteString("\n")
+		b.WriteString(styleCrimsonText.Render("● ") + styleText.Render("ai diagnosis unavailable"))
+		b.WriteString("\n")
+		b.WriteString(styleDim.Render(truncateRunes(inc.AnalysisErr, innerW)))
+		b.WriteString("\n\n")
+		b.WriteString(styleLabel.Render("RAW ERROR"))
+		b.WriteString("\n")
+		b.WriteString(renderWrappedBlock(inc.Event.RawBlock, innerW, 8, styleSecondary))
+		fallbackPrompt := agent.BuildFixPrompt(inc.Event, agent.Diagnosis{
+			Summary:      inc.Event.Headline,
+			AffectedFile: inc.Event.SourceFile,
+			AffectedLine: inc.Event.SourceLine,
+		}, m.promptBundleOpts(inc))
+		promptBlock := renderFixPromptSection(fallbackPrompt, innerW, 4)
+		return panelStyle(outerW, innerH, true).Render(pinBottom(b.String(), promptBlock, innerH))
+	case IncidentSuppressed:
+		b.WriteString("\n")
+		b.WriteString(styleDim.Render("● automatic analysis paused · " + inc.SuppressedWhy))
+		b.WriteString("\n")
+		b.WriteString(styleMuted.Render("press a to investigate now"))
+		b.WriteString("\n\n")
+		b.WriteString(styleLabel.Render("RAW ERROR"))
+		b.WriteString("\n")
+		b.WriteString(renderWrappedBlock(inc.Event.RawBlock, innerW, 8, styleSecondary))
+		return panelStyle(outerW, innerH, true).Render(clampLines(b.String(), innerH))
+	}
+
+	d := inc.Diagnosis
+	if d == nil {
+		b.WriteString("\n" + styleDim.Render("queued for investigation · press a to run now"))
+		return panelStyle(outerW, innerH, true).Render(clampLines(b.String(), innerH))
+	}
+
+	// Quiet inline metadata line (tools + tokens).
+	if len(d.ToolsCalled) > 0 {
+		b.WriteString(styleDim.Render(strings.Join(d.ToolsCalled, " · ") + fmt.Sprintf("  —  %d tok", d.Usage.TotalTokens)))
+		b.WriteString("\n")
+	}
+
+	hasFollowUp := m.followUpOpen || len(inc.FollowUps) > 0 || m.followUpLoading
+	promptMaxLines := 4
+	if innerH <= 22 || hasFollowUp {
+		promptMaxLines = 3
+	}
+	if innerH <= 22 {
+		promptMaxLines = 2
+	}
+	promptBlock := renderFixPromptSection(m.buildFullPromptForIncident(inc), innerW, promptMaxLines)
+	bottomBlock := promptBlock
+	if hasFollowUp {
+		followBlock := renderFollowUpSection(m, inc, innerW)
+		bottomBlock = styleHairline.Render(strings.Repeat("─", innerW)) + "\n" + followBlock + "\n" + promptBlock
+	}
+	bottomH := lipgloss.Height(bottomBlock)
+	upperBudget := innerH - bottomH - 1
+	if upperBudget < 4 {
+		upperBudget = 4
+	}
+
+	if d.CodeSnippet != "" && upperBudget >= 14 {
+		b.WriteString("\n")
+		b.WriteString(styleLabel.Render("CODE"))
+		b.WriteString("\n")
+		codeLines := 6
+		if upperBudget < 20 {
+			codeLines = 4
+		}
+		b.WriteString(renderCodeSnippet(d.CodeSnippet, d.AffectedLine, innerW, codeLines))
+	}
+
+	b.WriteString("\n")
+	b.WriteString(styleLabel.Render("ROOT CAUSE"))
+	b.WriteString("\n")
+	rootMax := 4
+	if upperBudget < 12 {
+		rootMax = 2
+	}
+	b.WriteString(renderWrappedBlock(d.RootCause, innerW, rootMax, styleText))
+	b.WriteString("\n")
+
+	if len(d.Evidence) > 0 {
+		remaining := upperBudget - countRenderedLines(b.String())
+		if remaining >= 3 {
+			maxBullets := remaining - 2
+			if maxBullets > 3 {
+				maxBullets = 3
+			}
+			b.WriteString("\n")
+			b.WriteString(styleLabel.Render("EVIDENCE"))
+			b.WriteString("\n")
+			for i, evItem := range d.Evidence {
+				if i >= maxBullets {
+					break
+				}
+				b.WriteString(styleDim.Render("  – ") + styleSecondary.Render(truncateRunes(evItem, innerW-5)))
+				b.WriteString("\n")
+			}
+		}
+	}
+
+	if d.SuggestedFix != "" {
+		remaining := upperBudget - countRenderedLines(b.String())
+		if remaining >= 3 {
+			fixMax := remaining - 2
+			if fixMax > 3 {
+				fixMax = 3
+			}
+			b.WriteString("\n")
+			b.WriteString(styleLabel.Render("SUGGESTED FIX"))
+			b.WriteString("\n")
+			b.WriteString(renderWrappedBlock(d.SuggestedFix, innerW, fixMax, styleSubtext))
+			b.WriteString("\n")
+		}
+	}
+
+	return panelStyle(outerW, innerH, true).Render(pinBottom(b.String(), bottomBlock, innerH))
+}
+
+func renderCodeSnippet(snippet string, targetLine int, innerW int, maxLines int) string {
+	rawLines := strings.Split(strings.TrimRight(snippet, "\n"), "\n")
+	if len(rawLines) > 0 && strings.HasPrefix(rawLines[0], "File:") {
+		rawLines = rawLines[1:]
+	}
+	if len(rawLines) > maxLines {
+		rawLines = rawLines[:maxLines]
+	}
+
+	targetPrefix := ""
+	if targetLine > 0 {
+		targetPrefix = fmt.Sprintf("%4d |", targetLine)
+	}
+
+	out := make([]string, 0, len(rawLines))
+	for _, line := range rawLines {
+		isHit := targetPrefix != "" && strings.HasPrefix(line, targetPrefix)
+		clipped := truncateRunes(line, innerW-3)
+		if isHit {
+			hit := lipgloss.NewStyle().
+				Background(colorCodeHitBg).
+				Foreground(colorText).
+				Bold(true).
+				Width(innerW).
+				Render(styleCrimsonText.Render("▎ ") + clipped)
+			out = append(out, hit)
+		} else {
+			out = append(out, styleDim.Render("  "+clipped))
+		}
+	}
+	return strings.Join(out, "\n") + "\n"
+}
+
+// renderFixPromptSection renders a minimal divider + sleek emerald left gutter (no nested box).
+func renderFixPromptSection(prompt string, innerW int, maxLines int) string {
+	divider := styleHairline.Render(strings.Repeat("─", innerW))
+	title := styleEmeraldText.Bold(true).Render("AI FIX PROMPT") +
+		styleDim.Render("  ·  ") +
+		styleText.Bold(true).Render("y") + styleDim.Render(" full  ") +
+		styleText.Bold(true).Render("Y") + styleDim.Render(" compact  ") +
+		styleText.Bold(true).Render("p") + styleDim.Render(" preview")
+
+	// Skip the Markdown "# Title" line in the compact preview so the real content leads.
+	previewText := strings.TrimSpace(prompt)
+	if strings.HasPrefix(previewText, "# ") {
+		if idx := strings.IndexByte(previewText, '\n'); idx >= 0 {
+			previewText = strings.TrimSpace(previewText[idx+1:])
+		}
+	}
+
+	bodyWidth := innerW - 2
+	if bodyWidth < 16 {
+		bodyWidth = 16
+	}
+	wrapped := renderWrappedBlock(previewText, bodyWidth, maxLines, styleSecondary)
+	rawLines := strings.Split(wrapped, "\n")
+	gutter := styleEmeraldText.Render("▎") + " "
+	accented := make([]string, 0, len(rawLines))
+	for _, l := range rawLines {
+		accented = append(accented, gutter+l)
+	}
+
+	return divider + "\n" + title + "\n" + strings.Join(accented, "\n")
+}
+
+func renderPromptPreviewPanel(m *AppModel, inc *Incident, outerW, innerW, innerH int) string {
+	prompt := m.buildFullPromptForIncident(inc)
+	allLines := wrapPreserveNewlines(prompt, innerW-2)
+
+	bodyBudget := innerH - 3
+	if bodyBudget < 3 {
+		bodyBudget = 3
+	}
+	maxScroll := len(allLines) - bodyBudget
+	if maxScroll < 0 {
+		maxScroll = 0
+	}
+	scroll := m.promptScroll
+	if scroll > maxScroll {
+		scroll = maxScroll
+	}
+	if scroll < 0 {
+		scroll = 0
+	}
+
+	end := scroll + bodyBudget
+	if end > len(allLines) {
+		end = len(allLines)
+	}
+
+	hdrLeft := styleEmeraldText.Bold(true).Render("FULL AI FIX PROMPT") +
+		styleDim.Render("  ·  ") +
+		styleMuted.Render(fmt.Sprintf("%d lines", len(allLines)))
+	hdrRight := styleDim.Render(fmt.Sprintf("%d-%d/%d", scroll+1, end, len(allLines)))
+
+	var b strings.Builder
+	b.WriteString(joinLeftRight(hdrLeft, hdrRight, innerW))
+	b.WriteString("\n")
+	b.WriteString(styleHairline.Render(strings.Repeat("─", innerW)))
+	b.WriteString("\n")
+
+	for i := scroll; i < end; i++ {
+		line := allLines[i]
+		switch {
+		case strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## "):
+			b.WriteString(styleText.Bold(true).Render(line))
+		case strings.HasPrefix(strings.TrimSpace(line), ">>>"):
+			b.WriteString(lipgloss.NewStyle().Background(colorCodeHitBg).Foreground(colorText).Bold(true).Width(innerW).Render(line))
+		case strings.HasPrefix(line, "```"):
+			b.WriteString(styleDim.Render(line))
+		case strings.HasPrefix(line, "- "):
+			b.WriteString(styleSubtext.Render(line))
+		default:
+			b.WriteString(styleSecondary.Render(line))
+		}
+		if i < end-1 {
+			b.WriteString("\n")
+		}
+	}
+
+	return panelStyle(outerW, innerH, true).Render(clampLines(b.String(), innerH))
+}
+
+func wrapPreserveNewlines(text string, width int) []string {
+	if width < 16 {
+		width = 16
+	}
+	raw := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	out := make([]string, 0, len(raw))
+	for _, line := range raw {
+		if line == "" {
+			out = append(out, "")
+			continue
+		}
+		runes := []rune(line)
+		if len(runes) <= width {
+			out = append(out, line)
+			continue
+		}
+		// Preserve leading spaces on wrapped lines so indented bullets stay aligned.
+		indentLen := 0
+		for indentLen < len(runes) && runes[indentLen] == ' ' {
+			indentLen++
+		}
+		if indentLen >= width-8 {
+			indentLen = 0
+		}
+		indent := string(runes[:indentLen])
+		rest := runes[indentLen:]
+		contentWidth := width - indentLen
+		if contentWidth < 8 {
+			contentWidth = width
+			indent = ""
+		}
+
+		for len(rest) > contentWidth {
+			split := -1
+			for i := contentWidth; i > 0; i-- {
+				if rest[i] == ' ' {
+					split = i
+					break
+				}
+			}
+			if split > 0 {
+				out = append(out, indent+strings.TrimRight(string(rest[:split]), " "))
+				next := rest[split:]
+				for len(next) > 0 && next[0] == ' ' {
+					next = next[1:]
+				}
+				rest = next
+				continue
+			}
+			// Fallback for single unspaced tokens longer than contentWidth.
+			out = append(out, indent+string(rest[:contentWidth]))
+			rest = rest[contentWidth:]
+		}
+		if len(rest) > 0 {
+			out = append(out, indent+string(rest))
+		}
+	}
+	return out
+}
+
+func renderFollowUpSection(m *AppModel, inc *Incident, innerW int) string {
+	var b strings.Builder
+	b.WriteString(styleLabel.Render("FOLLOW-UP"))
+	b.WriteString("\n")
+	if len(inc.FollowUps) > 0 {
+		lastStart := len(inc.FollowUps) - 2
+		if lastStart < 0 {
+			lastStart = 0
+		}
+		for _, msg := range inc.FollowUps[lastStart:] {
+			prefix := styleSecondary.Bold(true).Render("you  ")
+			if msg.Role == "assistant" {
+				prefix = styleText.Bold(true).Render("vigil  ")
+			}
+			b.WriteString(prefix + styleSubtext.Render(truncateRunes(strings.ReplaceAll(msg.Content, "\n", " "), innerW-8)))
+			b.WriteString("\n")
+		}
+	}
+	if m.followUpLoading {
+		b.WriteString(styleAmberText.Render("● thinking..."))
+		b.WriteString("\n")
+	}
+	if m.followUpOpen {
+		b.WriteString(m.followUpInput.View())
+		b.WriteString("\n")
+	}
+	return b.String()
+}
+
+func renderSeverityDot(sev detect.Severity) string {
+	switch sev {
+	case detect.SeverityFatal:
+		return styleCrimsonText.Render("●")
+	case detect.SeverityWarning:
+		return styleAmberText.Render("●")
+	default:
+		return styleCrimsonSoft.Render("●")
+	}
+}
+
+func incidentLocation(inc *Incident) string {
+	file := inc.Event.SourceFile
+	line := inc.Event.SourceLine
+	if inc.Diagnosis != nil && inc.Diagnosis.AffectedFile != "" {
+		file = inc.Diagnosis.AffectedFile
+		line = inc.Diagnosis.AffectedLine
+	}
+	if file == "" {
+		return ""
+	}
+	if line > 0 {
+		return fmt.Sprintf("%s:%d", file, line)
+	}
+	return file
+}
+
+func pinBottom(upper, bottom string, totalH int) string {
+	bottomH := lipgloss.Height(bottom)
+	upperBudget := totalH - bottomH - 1
+	if upperBudget < 1 {
+		upperBudget = 1
+	}
+	upperLines := strings.Split(strings.TrimRight(upper, "\n"), "\n")
+	if len(upperLines) > upperBudget {
+		upperLines = upperLines[:upperBudget]
+	}
+	for len(upperLines) < upperBudget {
+		upperLines = append(upperLines, "")
+	}
+	return clampLines(strings.Join(upperLines, "\n")+"\n\n"+bottom, totalH)
+}
+
+func renderWrappedBlock(text string, width int, maxLines int, st lipgloss.Style) string {
+	if strings.TrimSpace(text) == "" {
+		return ""
+	}
+	if width < 10 {
+		width = 10
+	}
+	wrapped := lipgloss.NewStyle().Width(width).Render(strings.TrimSpace(text))
+	lines := strings.Split(wrapped, "\n")
+	if len(lines) > maxLines {
+		lines = lines[:maxLines]
+		last := strings.TrimRight(lines[maxLines-1], " ")
+		lines[maxLines-1] = truncateRunes(last, width-1) + "…"
+	}
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " ")
+	}
+	return st.Render(strings.Join(lines, "\n"))
+}
+
+func countRenderedLines(s string) int {
+	trimmed := strings.TrimRight(s, "\n")
+	if trimmed == "" {
+		return 0
+	}
+	return strings.Count(trimmed, "\n") + 1
+}
+
+func clampLines(s string, maxLines int) string {
+	if maxLines <= 0 {
+		return s
+	}
+	lines := strings.Split(s, "\n")
+	if len(lines) > maxLines {
+		return strings.Join(lines[:maxLines], "\n")
+	}
+	return s
+}
+
+func joinLeftRight(left, right string, width int) string {
+	lw := lipgloss.Width(left)
+	rw := lipgloss.Width(right)
+	gap := width - lw - rw
+	if gap < 2 {
+		gap = 2
+	}
+	return left + strings.Repeat(" ", gap) + right
+}
+
+func truncateRunes(s string, maxLen int) string {
+	if maxLen <= 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= maxLen {
+		return s
+	}
+	if maxLen == 1 {
+		return "…"
+	}
+	return string(runes[:maxLen-1]) + "…"
+}
+
+func shortPath(p string) string {
+	norm := strings.ReplaceAll(p, "\\", "/")
+	parts := strings.Split(norm, "/")
+	if len(parts) <= 3 {
+		return norm
+	}
+	return "…/" + strings.Join(parts[len(parts)-3:], "/")
+}

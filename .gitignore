@@ -1,0 +1,16 @@
+# Secrets & local environment
+.env
+.env.local
+.env.*.local
+
+# Build artifacts
+bin/
+*.exe
+*.dll
+*.so
+*.dylib
+coverage.out
+
+# OS & editor junk
+.DS_Store
+Thumbs.db

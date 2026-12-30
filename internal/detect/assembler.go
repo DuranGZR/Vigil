@@ -1,0 +1,343 @@
+package detect
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+const (
+	defaultMaxStackLines = 60
+	defaultContextLines  = 10
+)
+
+// Severity classifies the urgency of a detected error event.
+type Severity string
+
+const (
+	SeverityWarning Severity = "WARN"
+	SeverityError   Severity = "ERROR"
+	SeverityFatal   Severity = "FATAL"
+)
+
+// LogEntry is the detector's container-agnostic view of a single log line.
+type LogEntry struct {
+	ContainerID   string
+	ContainerName string
+	Service       string
+	Stream        string
+	Timestamp     time.Time
+	Message       string
+}
+
+// ErrorEvent represents a detected, assembled error or multi-line stacktrace.
+type ErrorEvent struct {
+	ID            string
+	Signature     string
+	ContainerID   string
+	ContainerName string
+	Service       string
+	Severity      Severity
+	Headline      string
+	RawBlock      string
+	ContextLines  []string
+	SourceFile    string
+	SourceLine    int
+	Timestamp     time.Time
+	Count         int
+}
+
+var (
+	fatalLineRe          = regexp.MustCompile(`(?i)\b(FATAL|PANIC|OOMKILLED|SIGKILL|SEGMENTATION FAULT)\b|panic:|Traceback \(most recent call last\):`)
+	errorLineRe          = regexp.MustCompile(`(?i)\b(ERROR|CRIT|CRITICAL|SEVERE|UNHANDLED|EXCEPTION|TYPEERROR|REFERENCEERROR|SYNTAXERROR|VALUEERROR|KEYERROR|ATTRIBUTEERROR|NULLPOINTEREXCEPTION|ECONNREFUSED|ECONNRESET|ETIMEDOUT|SQLSTATE|OOM)\b|\bHTTP/[0-9.]+"\s+5\d\d\b|\s5\d\d\s+\d+ms`)
+	warnLineRe           = regexp.MustCompile(`(?i)\b(WARN|WARNING)\b`)
+	explicitInfoLevelRe  = regexp.MustCompile(`(?:^|[\s\[|(])INFO(?:$|[\s\])|:])|(?i)\blevel=info\b`)
+	severeErrorTokenRe   = regexp.MustCompile(`(?i)\b(EXCEPTION|TYPEERROR|REFERENCEERROR|SYNTAXERROR|VALUEERROR|KEYERROR|ATTRIBUTEERROR|NULLPOINTEREXCEPTION|ECONNREFUSED|ECONNRESET|ETIMEDOUT|SQLSTATE|OOM|CRITICAL|FATAL|PANIC)\b|\b50[0234]\b`)
+	explicitUpperErrorRe = regexp.MustCompile(`(?:^|[\s\[|(])ERROR(?:$|[\s\])|:])`)
+
+	// Continuation lines typical of Python, Node/JS, Go, Java, and Ruby stacktraces.
+	continuationRe = regexp.MustCompile(`(?i)^(?:\s+|at\s+|File\s+"|Caused by:|goroutine\s+\d+\s+\[|created by\s+|\.\.\.\s+\d+\s+more|throw\s+|[\w.$]*(?:Error|Exception):)`)
+)
+
+type streamState struct {
+	ring       *RingBuffer[string]
+	active     *activeEvent
+	lastAppend time.Time
+}
+
+type activeEvent struct {
+	event ErrorEvent
+	lines []string
+}
+
+// Assembler groups error headlines and multi-line stacktraces per container stream.
+type Assembler struct {
+	maxStackLines int
+	contextLines  int
+	streams       map[string]*streamState
+	seq           atomic.Uint64
+}
+
+// NewAssembler creates an Assembler with default stacktrace and context window limits.
+func NewAssembler() *Assembler {
+	return &Assembler{
+		maxStackLines: defaultMaxStackLines,
+		contextLines:  defaultContextLines,
+		streams:       make(map[string]*streamState),
+	}
+}
+
+func (a *Assembler) stateFor(containerID string) *streamState {
+	st, ok := a.streams[containerID]
+	if !ok {
+		st = &streamState{
+			ring: NewRingBuffer[string](a.contextLines),
+		}
+		a.streams[containerID] = st
+	}
+	return st
+}
+
+// Ingest processes one log entry and returns any completed ErrorEvent flushed by this line.
+func (a *Assembler) Ingest(entry LogEntry) *ErrorEvent {
+	msg := StripANSI(strings.TrimRight(entry.Message, "\r\n"))
+	if strings.TrimSpace(msg) == "" {
+		return nil
+	}
+	entry.Message = msg
+
+	st := a.stateFor(entry.ContainerID)
+	ts := entry.Timestamp
+	if ts.IsZero() {
+		ts = time.Now()
+	}
+
+	if st.active != nil {
+		if len(st.active.lines) < a.maxStackLines && isContinuationLine(msg, st.active.lines) {
+			st.active.lines = append(st.active.lines, msg)
+			st.lastAppend = ts
+			// Python tracebacks end with the exception line (e.g. "ValueError: bad input").
+			if isFinalPythonException(st.active.lines[0], msg) {
+				ev := a.finalize(st)
+				st.ring.Push(formatContextLine(entry))
+				return ev
+			}
+			return nil
+		}
+
+		// Current line does not continue the active stacktrace: flush active event first.
+		flushed := a.finalize(st)
+		st.ring.Push(formatContextLine(entry))
+
+		// If the new line itself starts a new error, begin capturing it immediately.
+		if sev, headline, ok := classifyLine(msg); ok {
+			a.startEvent(st, entry, ts, sev, headline, msg)
+		}
+		return flushed
+	}
+
+	if sev, headline, ok := classifyLine(msg); ok {
+		a.startEvent(st, entry, ts, sev, headline, msg)
+		st.ring.Push(formatContextLine(entry))
+		return nil
+	}
+
+	st.ring.Push(formatContextLine(entry))
+	return nil
+}
+
+// Flush completes and returns all currently buffered events across every container stream.
+func (a *Assembler) Flush() []ErrorEvent {
+	var out []ErrorEvent
+	for _, st := range a.streams {
+		if st.active != nil {
+			out = append(out, *a.finalize(st))
+		}
+	}
+	return out
+}
+
+// FlushStale completes and returns active events that have received no continuation lines for quietWindow.
+func (a *Assembler) FlushStale(now time.Time, quietWindow time.Duration) []ErrorEvent {
+	var out []ErrorEvent
+	for _, st := range a.streams {
+		if st.active != nil && now.Sub(st.lastAppend) >= quietWindow {
+			out = append(out, *a.finalize(st))
+		}
+	}
+	return out
+}
+
+func (a *Assembler) startEvent(st *streamState, entry LogEntry, ts time.Time, sev Severity, headline, rawLine string) {
+	service := entry.Service
+	if service == "" {
+		service = entry.ContainerName
+	}
+	id := fmt.Sprintf("evt-%d", a.seq.Add(1))
+	st.active = &activeEvent{
+		event: ErrorEvent{
+			ID:            id,
+			Signature:     Signature(service, headline),
+			ContainerID:   entry.ContainerID,
+			ContainerName: entry.ContainerName,
+			Service:       service,
+			Severity:      sev,
+			Headline:      headline,
+			ContextLines:  st.ring.Last(a.contextLines),
+			Timestamp:     ts,
+			Count:         1,
+		},
+		lines: []string{rawLine},
+	}
+	st.lastAppend = ts
+}
+
+func (a *Assembler) finalize(st *streamState) *ErrorEvent {
+	ev := st.active.event
+	ev.RawBlock = strings.Join(st.active.lines, "\n")
+	// Upgrade headline for Python tracebacks so the real exception line is displayed.
+	if strings.Contains(ev.Headline, "Traceback (most recent call last):") && len(st.active.lines) > 1 {
+		last := strings.TrimSpace(st.active.lines[len(st.active.lines)-1])
+		if last != "" {
+			ev.Headline = last
+			ev.Signature = Signature(ev.Service, ev.Headline)
+		}
+	}
+	if file, line, ok := ExtractSourceRef(ev.RawBlock); ok {
+		ev.SourceFile = file
+		ev.SourceLine = line
+	}
+	st.active = nil
+	return &ev
+}
+
+func formatContextLine(entry LogEntry) string {
+	clean := StripANSI(entry.Message)
+	if entry.Service != "" {
+		return fmt.Sprintf("[%s] %s", entry.Service, clean)
+	}
+	return clean
+}
+
+func isInfoOnlyLine(trimmed string) bool {
+	if !explicitInfoLevelRe.MatchString(trimmed) {
+		return false
+	}
+	if severeErrorTokenRe.MatchString(trimmed) || explicitUpperErrorRe.MatchString(trimmed) {
+		return false
+	}
+	return true
+}
+
+func classifyLine(msg string) (Severity, string, bool) {
+	trimmed := strings.TrimSpace(StripANSI(msg))
+	if trimmed == "" {
+		return "", "", false
+	}
+
+	// Check structured JSON log lines first.
+	if strings.HasPrefix(trimmed, "{") && strings.HasSuffix(trimmed, "}") {
+		if sev, headline, ok := classifyJSONLine(trimmed); ok {
+			return sev, headline, true
+		}
+	}
+
+	if fatalLineRe.MatchString(trimmed) {
+		return SeverityFatal, truncateHeadline(trimmed), true
+	}
+	if errorLineRe.MatchString(trimmed) {
+		// Avoid misclassifying explicit INFO lines that merely mention a keyword like "error=0".
+		if isInfoOnlyLine(trimmed) {
+			return "", "", false
+		}
+		return SeverityError, truncateHeadline(trimmed), true
+	}
+	return "", "", false
+}
+
+func classifyJSONLine(trimmed string) (Severity, string, bool) {
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &obj); err != nil {
+		return "", "", false
+	}
+
+	levelRaw := ""
+	for _, k := range []string{"level", "severity", "lvl"} {
+		if v, ok := obj[k].(string); ok {
+			levelRaw = strings.ToLower(strings.TrimSpace(v))
+			break
+		}
+	}
+	var sev Severity
+	switch levelRaw {
+	case "fatal", "panic", "dpanic", "critical", "crit":
+		sev = SeverityFatal
+	case "error", "err", "severe":
+		sev = SeverityError
+	case "warn", "warning":
+		// Warnings alone do not trigger error investigation.
+		_ = warnLineRe
+		return "", "", false
+	default:
+		// Also check HTTP status >= 500 if level is absent.
+		if code, ok := obj["status"].(float64); ok && code >= 500 {
+			sev = SeverityError
+		} else {
+			return "", "", false
+		}
+	}
+
+	for _, k := range []string{"error", "err", "msg", "message"} {
+		if v, ok := obj[k].(string); ok && strings.TrimSpace(v) != "" {
+			return sev, truncateHeadline(strings.TrimSpace(v)), true
+		}
+	}
+	return sev, truncateHeadline(trimmed), true
+}
+
+func isContinuationLine(msg string, activeLines []string) bool {
+	if len(activeLines) == 0 {
+		return false
+	}
+	first := activeLines[0]
+	// Structured JSON error lines are single-line records.
+	if strings.HasPrefix(strings.TrimSpace(first), "{") && strings.HasSuffix(strings.TrimSpace(first), "}") {
+		return false
+	}
+	if strings.TrimSpace(msg) == "" {
+		return false
+	}
+	if strings.HasPrefix(msg, " ") || strings.HasPrefix(msg, "\t") {
+		return true
+	}
+	if continuationRe.MatchString(msg) {
+		return true
+	}
+	// Go panic traces include alternating function(...) and path.go:line lines without indentation.
+	if strings.Contains(first, "panic:") && (strings.Contains(msg, ".go:") || strings.HasSuffix(strings.TrimSpace(msg), ")")) {
+		return true
+	}
+	return false
+}
+
+func isFinalPythonException(firstLine, currentLine string) bool {
+	if !strings.Contains(firstLine, "Traceback (most recent call last):") {
+		return false
+	}
+	if strings.HasPrefix(currentLine, " ") || strings.HasPrefix(currentLine, "\t") {
+		return false
+	}
+	trimmed := strings.TrimSpace(currentLine)
+	return strings.Contains(trimmed, "Error") || strings.Contains(trimmed, "Exception")
+}
+
+func truncateHeadline(s string) string {
+	const maxLen = 180
+	if len(s) <= maxLen {
+		return s
+	}
+	return s[:maxLen-3] + "..."
+}

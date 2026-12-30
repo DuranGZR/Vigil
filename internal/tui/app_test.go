@@ -1,0 +1,304 @@
+package tui
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"vigil/internal/config"
+	"vigil/internal/detect"
+	"vigil/internal/docker"
+	"vigil/internal/llm"
+	"vigil/internal/notify"
+)
+
+type fakeClipboard struct {
+	copied string
+}
+
+func (f *fakeClipboard) Copy(_ context.Context, text string) error {
+	f.copied = text
+	return nil
+}
+
+func TestAppModelPickerDedupCopyAndMute(t *testing.T) {
+	clip := &fakeClipboard{}
+	notifier := notify.NewDispatcher(false, false, nil)
+	fakeDocker := &docker.FakeReader{
+		Targets: []docker.Target{{
+			Kind: docker.TargetKindCompose,
+			Name: "shop",
+			Containers: []docker.ContainerInfo{
+				{ID: "c1", Name: "shop-api-1", ComposeProject: "shop", ComposeService: "api"},
+			},
+		}},
+	}
+
+	m := NewAppModel(context.Background(), Options{
+		Config:    config.Default(),
+		Docker:    fakeDocker,
+		Notifier:  notifier,
+		Clipboard: clip,
+	})
+
+	// Load targets and attach on Enter.
+	updated, _ := m.Update(targetsLoadedMsg{targets: fakeDocker.Targets})
+	m = updated.(*AppModel)
+	if m.mode != modePicker || len(m.targets) != 1 {
+		t.Fatalf("expected picker with 1 target")
+	}
+
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = updated.(*AppModel)
+	if m.mode != modeCockpit || m.activeTarget == nil || m.activeTarget.Name != "shop" {
+		t.Fatalf("expected cockpit attached to shop")
+	}
+
+	// Record duplicate errors and ensure count increments.
+	ev := detect.ErrorEvent{
+		ID:         "e1",
+		Signature:  "sig-1",
+		Service:    "api",
+		Severity:   detect.SeverityError,
+		Headline:   "boom at src/orders.ts:42",
+		SourceFile: "src/orders.ts",
+		SourceLine: 42,
+		Timestamp:  time.Now(),
+	}
+	var cmds []tea.Cmd
+	m.recordErrorEvent(ev, &cmds)
+	m.recordErrorEvent(ev, &cmds)
+	if len(m.incidents) != 1 || m.incidents[0].Count != 2 {
+		t.Fatalf("expected 1 deduplicated incident with count=2, got %+v", m.incidents)
+	}
+
+	// Copy full AI Fix Prompt with [y].
+	_, copyCmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	if copyCmd == nil {
+		t.Fatal("expected clipboard command on 'y'")
+	}
+	msg := copyCmd()
+	_, _ = m.Update(msg)
+	if !strings.Contains(clip.copied, "src/orders.ts:42") || !strings.Contains(clip.copied, "## Fix & Verification Instructions") {
+		t.Fatalf("unexpected full clipboard content: %q", clip.copied)
+	}
+
+	// Copy compact prompt with [Y].
+	_, compactCmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Y'}})
+	if compactCmd == nil {
+		t.Fatal("expected clipboard command on 'Y'")
+	}
+	_, _ = m.Update(compactCmd())
+	if strings.Contains(clip.copied, "## Fix & Verification Instructions") || !strings.Contains(clip.copied, "src/orders.ts:42") {
+		t.Fatalf("unexpected compact clipboard content: %q", clip.copied)
+	}
+
+	// Toggle full prompt preview with [p] and close with [esc].
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
+	if !m.promptPreviewOpen {
+		t.Fatal("expected promptPreviewOpen=true on 'p'")
+	}
+	if !strings.Contains(m.View(), "FULL AI FIX PROMPT") {
+		t.Fatalf("expected full prompt preview header in View()")
+	}
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.promptPreviewOpen {
+		t.Fatal("expected promptPreviewOpen=false on 'esc'")
+	}
+
+	// Mute toggle with [m].
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
+	if !notifier.IsMuted() {
+		t.Fatal("expected notifier to be muted after 'm'")
+	}
+}
+
+func TestDemoCockpitRendersCleanly(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {140, 38}} {
+		m := NewDemoModel(size[0], size[1])
+		out := m.View()
+		if !strings.Contains(out, "vigil") || !strings.Contains(out, "AI FIX PROMPT") {
+			t.Fatalf("demo view at %dx%d missing expected sections", size[0], size[1])
+		}
+	}
+}
+
+func TestFollowUpStaysVisible(t *testing.T) {
+	m := NewDemoModel(136, 36)
+	m.followUpOpen = true
+	m.followUpInput.Width = 60
+	m.followUpInput.SetValue("validate cart length?")
+	m.followUpInput.Focus()
+	m.incidents[0].FollowUps = []llm.Message{
+		{Role: "user", Content: "Could this hit guest checkout?"},
+		{Role: "assistant", Content: "Yes, optional chaining fixes both flows."},
+	}
+
+	out := m.View()
+	for _, want := range []string{"FOLLOW-UP", "Could this hit guest checkout?", "optional chaining fixes both flows", "validate cart length?", "AI FIX PROMPT"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected follow-up view to contain %q", want)
+		}
+	}
+	// Never render SUGGESTED FIX as an orphan heading without its body text.
+	if strings.Contains(out, "SUGGESTED FIX") && !strings.Contains(out, "cart.promo?.discount") {
+		t.Fatalf("SUGGESTED FIX heading rendered without body text:\n%s", out)
+	}
+}
+
+func TestIgnoreFilterRestartAndOOMWarning(t *testing.T) {
+	fakeDocker := &docker.FakeReader{
+		Targets: []docker.Target{{
+			Kind: docker.TargetKindContainer,
+			Name: "api",
+			Containers: []docker.ContainerInfo{
+				{ID: "c1", Name: "api"},
+			},
+		}},
+	}
+	m := NewAppModel(context.Background(), Options{
+		Config:     config.Default(),
+		Docker:     fakeDocker,
+		Notifier:   notify.NewDispatcher(false, false, nil),
+		IgnoreList: detect.NewIgnoreList(""),
+	})
+	m.mode = modeCockpit
+	m.activeTarget = &fakeDocker.Targets[0]
+
+	var cmds []tea.Cmd
+	ev1 := detect.ErrorEvent{ID: "e1", Signature: "sig-keep", ContainerID: "c1", Service: "api", Severity: detect.SeverityError, Headline: "real payment error", Timestamp: time.Now()}
+	ev2 := detect.ErrorEvent{ID: "e2", Signature: "sig-drop", ContainerID: "c1", Service: "api", Severity: detect.SeverityError, Headline: "noisy health timeout", Timestamp: time.Now()}
+	m.recordErrorEvent(ev1, &cmds)
+	m.recordErrorEvent(ev2, &cmds)
+	if len(m.incidents) != 2 {
+		t.Fatalf("expected 2 incidents, got %d", len(m.incidents))
+	}
+
+	// Filter with '/' matches only "payment".
+	m.filterQuery = "payment"
+	vis := m.filteredIncidentIndices()
+	if len(vis) != 1 || m.incidents[vis[0]].Event.Signature != "sig-keep" {
+		t.Fatalf("unexpected filtered indices: %v", vis)
+	}
+	m.filterQuery = ""
+
+	// Ignore selected incident with [i] and verify future occurrence is skipped.
+	m.selectedIdx = 1
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	if len(m.incidents) != 1 {
+		t.Fatalf("expected 1 incident after ignore, got %d", len(m.incidents))
+	}
+	m.recordErrorEvent(ev2, &cmds)
+	if len(m.incidents) != 1 {
+		t.Fatalf("ignored signature should not reappear")
+	}
+
+	// [R] asks confirmation, 'y' restarts container.
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'R'}})
+	if m.confirmRestartID != "c1" {
+		t.Fatalf("expected confirmRestartID=c1, got %q", m.confirmRestartID)
+	}
+	_, rCmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	if rCmd == nil {
+		t.Fatal("expected restart command on 'y'")
+	}
+	_ = rCmd()
+	if len(fakeDocker.Restarted) != 1 || fakeDocker.Restarted[0] != "c1" {
+		t.Fatalf("expected c1 restarted, got %v", fakeDocker.Restarted)
+	}
+
+	// High memory stat (>= 90%) emits an early-warning OOM incident.
+	_, _ = m.Update(statsMsg{stats: []docker.ContainerStats{{
+		ContainerID:   "c1",
+		Service:       "api",
+		CPUPercent:    15.2,
+		MemPercent:    93.4,
+		MemUsedBytes:  934 * 1024 * 1024,
+		MemLimitBytes: 1000 * 1024 * 1024,
+		Timestamp:     time.Now(),
+	}}})
+	if len(m.incidents) != 2 || !strings.Contains(m.incidents[1].Event.Headline, "OOM risk") {
+		t.Fatalf("expected OOM early warning incident, got %+v", m.incidents)
+	}
+}
+
+func TestSessionSwitchResetsStateAndDropsStaleMessages(t *testing.T) {
+	tA := docker.Target{
+		Kind:       docker.TargetKindContainer,
+		Name:       "svc-a",
+		Containers: []docker.ContainerInfo{{ID: "a1", Name: "svc-a"}},
+	}
+	tB := docker.Target{
+		Kind:       docker.TargetKindContainer,
+		Name:       "svc-b",
+		Containers: []docker.ContainerInfo{{ID: "b1", Name: "svc-b"}},
+	}
+
+	m := NewAppModel(context.Background(), Options{
+		Config:   config.Default(),
+		Docker:   &docker.FakeReader{Targets: []docker.Target{tA, tB}},
+		Notifier: notify.NewDispatcher(false, false, nil),
+	})
+
+	_ = m.attachTarget(tA)
+	oldSID := m.sessionID
+	m.promptPreviewOpen = true
+	m.promptScroll = 5
+	m.filterOpen = true
+	m.filterQuery = "checkout"
+	m.followUpOpen = true
+	m.followUpLoading = true
+	m.analyzingCount = 2
+
+	_ = m.attachTarget(tB)
+	if m.sessionID == oldSID {
+		t.Fatal("expected sessionID to increment on attachTarget")
+	}
+	if m.promptPreviewOpen || m.promptScroll != 0 || m.filterOpen || m.filterQuery != "" || m.followUpOpen || m.followUpLoading || m.analyzingCount != 0 {
+		t.Fatalf("expected modal/UI state reset on switch, got preview=%t scroll=%d filter=%t/%q follow=%t/%t analyzing=%d",
+			m.promptPreviewOpen, m.promptScroll, m.filterOpen, m.filterQuery, m.followUpOpen, m.followUpLoading, m.analyzingCount)
+	}
+
+	// Inject stale messages carrying the previous sessionID and confirm they are dropped.
+	_, _ = m.Update(statsMsg{
+		sessionID: oldSID,
+		stats:     []docker.ContainerStats{{ContainerID: "a1", Service: "svc-a", MemPercent: 98}},
+	})
+	_, _ = m.Update(diagnosisMsg{
+		sessionID: oldSID,
+		signature: "sig-old",
+	})
+	_, _ = m.Update(historyMsg{
+		sessionID: oldSID,
+		lines:     []docker.LogLine{{ContainerID: "a1", Service: "svc-a", Message: "ERROR stale"}},
+	})
+	if len(m.statsByID) != 0 || len(m.incidents) != 0 || m.linesSeen != 0 {
+		t.Fatalf("stale session messages leaked into new session: stats=%d incidents=%d lines=%d",
+			len(m.statsByID), len(m.incidents), m.linesSeen)
+	}
+}
+
+func TestWrapPreserveNewlinesWordBoundary(t *testing.T) {
+	lines := wrapPreserveNewlines("calculateTotal() crashes when cart is missing on /checkout.", 36)
+	if len(lines) < 2 {
+		t.Fatalf("expected wrapped output, got %v", lines)
+	}
+	for _, l := range lines {
+		if len([]rune(l)) > 36 {
+			t.Fatalf("line exceeded width 36: %q", l)
+		}
+	}
+	if strings.Contains(lines[0], "/che") || !strings.Contains(lines[len(lines)-1], "/checkout.") {
+		t.Fatalf("expected /checkout. to stay intact across wrap, got %v", lines)
+	}
+
+	// Long unspaced token still wraps cleanly without panicking or overflowing.
+	longToken := strings.Repeat("a", 50)
+	wrapped := wrapPreserveNewlines(longToken, 20)
+	if len(wrapped) != 3 || wrapped[0] != strings.Repeat("a", 20) || wrapped[2] != strings.Repeat("a", 10) {
+		t.Fatalf("unexpected long-token wrap: %v", wrapped)
+	}
+}

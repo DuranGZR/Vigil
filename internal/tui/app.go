@@ -1,0 +1,1221 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+
+	"vigil/internal/agent"
+	"vigil/internal/config"
+	"vigil/internal/detect"
+	"vigil/internal/docker"
+	"vigil/internal/history"
+	"vigil/internal/llm"
+	"vigil/internal/notify"
+	"vigil/internal/redact"
+	"vigil/internal/tools"
+)
+
+type screenMode int
+
+const (
+	modePicker screenMode = iota
+	modeCockpit
+)
+
+// IncidentState describes the investigation lifecycle of a detected error event.
+type IncidentState int
+
+const (
+	IncidentPending IncidentState = iota
+	IncidentAnalyzing
+	IncidentDiagnosed
+	IncidentSuppressed
+	IncidentFailed
+)
+
+// Incident bundles a deduplicated error event with its AI diagnosis, sparkline activity, and follow-up Q&A history.
+type Incident struct {
+	Event         detect.ErrorEvent
+	Count         int
+	State         IncidentState
+	SuppressedWhy string
+	Diagnosis     *agent.Diagnosis
+	AnalysisErr   string
+	FollowUps     []llm.Message
+	Activity      *detect.ActivityTracker
+}
+
+// Options configures a live AppModel.
+type Options struct {
+	Config        config.Config
+	Docker        docker.Reader
+	Provider      llm.Provider
+	Notifier      *notify.Dispatcher
+	Clipboard     notify.Clipboard
+	History       *history.Store
+	IgnoreList    *detect.IgnoreList
+	SourceRoot    string
+	InitialTarget string
+}
+
+// AppModel is the top-level Bubble Tea model orchestrating picker, live stream, AI detective, and clipboard export.
+type AppModel struct {
+	cfg          config.Config
+	dockerCli    docker.Reader
+	provider     llm.Provider
+	notifier     *notify.Dispatcher
+	clipboard    notify.Clipboard
+	historyStore *history.Store
+	ignoreList   *detect.IgnoreList
+	sourceRoot   string
+	autoTarget   string
+
+	parentCtx    context.Context
+	parentCancel context.CancelFunc
+	watchCtx     context.Context
+	watchCancel  context.CancelFunc
+
+	mode      screenMode
+	width     int
+	height    int
+	targets   []docker.Target
+	pickerIdx int
+	pickerErr string
+
+	activeTarget *docker.Target
+	investigator *agent.Investigator
+	assembler    *detect.Assembler
+	gate         *detect.Gate
+	logRing      *detect.RingBuffer[string]
+
+	streamLines    <-chan docker.LogLine
+	streamErrs     <-chan error
+	streamEvents   <-chan docker.LifecycleEvent
+	streamErr      string
+	sessionID      uint64
+	linesSeen      int
+	analyzingCount int
+	totalTokens    int
+
+	incidents   []*Incident
+	sigIndex    map[string]int
+	selectedIdx int
+
+	followUpOpen    bool
+	followUpLoading bool
+	followUpInput   textinput.Model
+
+	promptPreviewOpen bool
+	promptScroll      int
+
+	filterOpen  bool
+	filterInput textinput.Model
+	filterQuery string
+
+	statsByID            map[string]docker.ContainerStats
+	confirmRestartID     string
+	confirmRestartTarget string
+
+	flashMsg   string
+	flashIsErr bool
+	flashUntil time.Time
+}
+
+// Internal Bubble Tea messages.
+type (
+	targetsLoadedMsg struct {
+		targets []docker.Target
+		err     error
+	}
+	logLineMsg struct {
+		sessionID uint64
+		line      docker.LogLine
+	}
+	lifecycleMsg struct {
+		sessionID uint64
+		ev        docker.LifecycleEvent
+	}
+	streamErrMsg struct {
+		sessionID uint64
+		err       error
+	}
+	streamClosedMsg struct {
+		sessionID uint64
+	}
+	flushTickMsg time.Time
+	diagnosisMsg struct {
+		sessionID uint64
+		signature string
+		diag      agent.Diagnosis
+		err       error
+	}
+	followUpMsg struct {
+		sessionID uint64
+		signature string
+		answer    string
+		usage     llm.Usage
+		err       error
+	}
+	clipboardMsg struct {
+		kind string
+		err  error
+	}
+	clearFlashMsg struct{}
+	historyMsg    struct {
+		sessionID uint64
+		lines     []docker.LogLine
+		err       error
+	}
+	statsTickMsg time.Time
+	statsMsg     struct {
+		sessionID uint64
+		stats     []docker.ContainerStats
+	}
+	restartMsg struct {
+		sessionID uint64
+		name      string
+		err       error
+	}
+)
+
+// NewAppModel constructs an AppModel wired to real or fake dependencies.
+func NewAppModel(parentCtx context.Context, opts Options) *AppModel {
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parentCtx)
+
+	ti := textinput.New()
+	ti.Placeholder = "Ask about this error (Enter to send, Esc to cancel)..."
+	ti.CharLimit = 300
+	ti.Width = 56
+
+	fi := textinput.New()
+	fi.Placeholder = "filter incidents & stream..."
+	fi.CharLimit = 100
+	fi.Width = 30
+
+	clip := opts.Clipboard
+	if clip == nil {
+		clip = notify.NewSystemClipboard()
+	}
+
+	il := opts.IgnoreList
+	if il == nil {
+		if strings.TrimSpace(opts.SourceRoot) != "" {
+			if loaded, err := detect.LoadIgnoreFile(filepath.Join(opts.SourceRoot, detect.IgnoreFileName)); err == nil {
+				il = loaded
+			}
+		}
+		if il == nil {
+			il = detect.NewIgnoreList("")
+		}
+	}
+
+	hs := opts.History
+	if hs == nil && opts.Config.HistoryEnabled && strings.TrimSpace(opts.SourceRoot) != "" {
+		hs = history.NewStore(opts.SourceRoot)
+	}
+
+	return &AppModel{
+		cfg:           opts.Config,
+		dockerCli:     opts.Docker,
+		provider:      opts.Provider,
+		notifier:      opts.Notifier,
+		clipboard:     clip,
+		historyStore:  hs,
+		ignoreList:    il,
+		sourceRoot:    opts.SourceRoot,
+		autoTarget:    strings.TrimSpace(opts.InitialTarget),
+		parentCtx:     ctx,
+		parentCancel:  cancel,
+		mode:          modePicker,
+		width:         120,
+		height:        34,
+		assembler:     detect.NewAssembler(),
+		gate:          detect.NewGate(opts.Config.Cooldown, opts.Config.MaxAnalysesPerMin, nil),
+		logRing:       detect.NewRingBuffer[string](opts.Config.RingBufferSize),
+		sigIndex:      make(map[string]int),
+		statsByID:     make(map[string]docker.ContainerStats),
+		followUpInput: ti,
+		filterInput:   fi,
+	}
+}
+
+// Init loads available Docker targets and starts the periodic stacktrace flush and stats tickers.
+func (m *AppModel) Init() tea.Cmd {
+	return tea.Batch(m.loadTargetsCmd(), flushTickCmd(), statsTickCmd())
+}
+
+// Update processes keyboard input, window resizes, live log events, and async diagnosis results.
+func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		m.height = msg.Height
+		if w := msg.Width - (msg.Width * 40 / 100) - 10; w > 20 {
+			m.followUpInput.Width = w
+		}
+		if fw := (msg.Width * 38 / 100) - 8; fw > 16 {
+			m.filterInput.Width = fw
+		}
+		return m, nil
+
+	case targetsLoadedMsg:
+		if msg.err != nil {
+			m.pickerErr = msg.err.Error()
+			m.targets = nil
+			return m, nil
+		}
+		m.pickerErr = ""
+		m.targets = msg.targets
+		if m.pickerIdx >= len(m.targets) {
+			m.pickerIdx = 0
+		}
+		if m.autoTarget != "" {
+			for i, t := range m.targets {
+				if strings.EqualFold(t.Name, m.autoTarget) {
+					m.pickerIdx = i
+					m.autoTarget = ""
+					return m, m.attachTarget(t)
+				}
+			}
+			m.autoTarget = ""
+		}
+		return m, nil
+
+	case logLineMsg:
+		if msg.sessionID != m.sessionID {
+			return m, nil
+		}
+		cmds := []tea.Cmd{waitForLogLine(m.sessionID, m.streamLines, m.streamErrs)}
+		m.ingestLogLine(msg.line, &cmds)
+		return m, tea.Batch(cmds...)
+
+	case lifecycleMsg:
+		if msg.sessionID != m.sessionID {
+			return m, nil
+		}
+		cmds := []tea.Cmd{waitForEvent(m.sessionID, m.streamEvents)}
+		if msg.ev.Action == "oom" || (msg.ev.Action == "die" && msg.ev.ExitCode != "" && msg.ev.ExitCode != "0") {
+			headline := fmt.Sprintf("Container %s %s (exit=%s)", msg.ev.ContainerName, msg.ev.Action, msg.ev.ExitCode)
+			ev := detect.ErrorEvent{
+				ID:            fmt.Sprintf("lc-%d", time.Now().UnixNano()),
+				Signature:     detect.Signature(msg.ev.ContainerName, "lifecycle-"+msg.ev.Action+"-"+msg.ev.ExitCode),
+				ContainerID:   msg.ev.ContainerID,
+				ContainerName: msg.ev.ContainerName,
+				Service:       msg.ev.ContainerName,
+				Severity:      detect.SeverityFatal,
+				Headline:      headline,
+				RawBlock:      headline,
+				Timestamp:     msg.ev.Timestamp,
+				Count:         1,
+			}
+			m.recordErrorEvent(ev, &cmds)
+		}
+		return m, tea.Batch(cmds...)
+
+	case streamErrMsg:
+		if msg.sessionID != m.sessionID {
+			return m, nil
+		}
+		m.streamErr = msg.err.Error()
+		return m, m.setFlash("Stream error: "+msg.err.Error(), true)
+
+	case streamClosedMsg:
+		if msg.sessionID != m.sessionID {
+			return m, nil
+		}
+		return m, nil
+
+	case flushTickMsg:
+		cmds := []tea.Cmd{flushTickCmd()}
+		if m.mode == modeCockpit && m.assembler != nil {
+			for _, ev := range m.assembler.FlushStale(time.Time(msg), 250*time.Millisecond) {
+				m.recordErrorEvent(ev, &cmds)
+			}
+		}
+		if !m.flashUntil.IsZero() && time.Now().After(m.flashUntil) {
+			m.flashMsg = ""
+			m.flashUntil = time.Time{}
+		}
+		return m, tea.Batch(cmds...)
+
+	case statsTickMsg:
+		cmds := []tea.Cmd{statsTickCmd()}
+		if m.mode == modeCockpit && m.dockerCli != nil && m.activeTarget != nil {
+			cmds = append(cmds, m.pollStatsCmd())
+		}
+		return m, tea.Batch(cmds...)
+
+	case statsMsg:
+		if msg.sessionID != m.sessionID {
+			return m, nil
+		}
+		var cmds []tea.Cmd
+		for _, st := range msg.stats {
+			m.statsByID[st.ContainerID] = st
+			if st.MemPercent >= 90 {
+				sev := detect.SeverityWarning
+				if st.MemPercent >= 95 {
+					sev = detect.SeverityFatal
+				}
+				svc := st.Service
+				if svc == "" {
+					svc = st.ContainerID
+				}
+				headline := fmt.Sprintf("High memory pressure: %.0f%% (OOM risk)", st.MemPercent)
+				ev := detect.ErrorEvent{
+					ID:            fmt.Sprintf("mem-%d", time.Now().UnixNano()),
+					Signature:     detect.Signature(svc, "high-memory-pressure"),
+					ContainerID:   st.ContainerID,
+					ContainerName: svc,
+					Service:       svc,
+					Severity:      sev,
+					Headline:      headline,
+					RawBlock:      fmt.Sprintf("%s\ncpu=%.1f%% mem=%.1f%% (%.1f MiB / %.1f MiB) pids=%d", headline, st.CPUPercent, st.MemPercent, float64(st.MemUsedBytes)/(1024*1024), float64(st.MemLimitBytes)/(1024*1024), st.PIDs),
+					Timestamp:     st.Timestamp,
+					Count:         1,
+				}
+				m.recordErrorEvent(ev, &cmds)
+			}
+		}
+		return m, tea.Batch(cmds...)
+
+	case restartMsg:
+		if msg.sessionID != m.sessionID {
+			return m, nil
+		}
+		if msg.err != nil {
+			return m, m.setFlash("restart failed: "+msg.err.Error(), true)
+		}
+		return m, m.setFlash("restarted "+msg.name, false)
+
+	case historyMsg:
+		if msg.sessionID != m.sessionID {
+			return m, nil
+		}
+		if msg.err != nil {
+			return m, m.setFlash("History scan failed: "+msg.err.Error(), true)
+		}
+		var cmds []tea.Cmd
+		for _, l := range msg.lines {
+			m.ingestLogLine(l, &cmds)
+		}
+		for _, ev := range m.assembler.Flush() {
+			m.recordErrorEvent(ev, &cmds)
+		}
+		cmds = append(cmds, m.setFlash(fmt.Sprintf("Scanned %d lines from the last 5 minutes", len(msg.lines)), false))
+		return m, tea.Batch(cmds...)
+
+	case diagnosisMsg:
+		if msg.sessionID != m.sessionID {
+			return m, nil
+		}
+		if m.analyzingCount > 0 {
+			m.analyzingCount--
+		}
+		idx, ok := m.sigIndex[msg.signature]
+		if !ok {
+			return m, nil
+		}
+		inc := m.incidents[idx]
+		if msg.err != nil {
+			inc.State = IncidentFailed
+			inc.AnalysisErr = msg.err.Error()
+			return m, nil
+		}
+		diag := msg.diag
+		inc.Diagnosis = &diag
+		inc.State = IncidentDiagnosed
+		inc.AnalysisErr = ""
+		m.totalTokens += diag.Usage.TotalTokens
+		if m.historyStore != nil && m.cfg.HistoryEnabled {
+			evCopy := inc.Event
+			evCopy.Count = inc.Count
+			diagCopy := diag
+			diagCopy.FixPrompt = m.buildFullPromptForIncident(inc)
+			store := m.historyStore
+			go func() {
+				_, _ = store.Save(evCopy, diagCopy)
+			}()
+		}
+		if m.notifier != nil {
+			m.notifier.Notify(notify.Alert{
+				Title:    fmt.Sprintf("vigil [%s] %s", inc.Event.Service, inc.Event.Severity),
+				Body:     diag.Summary,
+				Severity: string(inc.Event.Severity),
+			})
+		}
+		return m, nil
+
+	case followUpMsg:
+		if msg.sessionID != m.sessionID {
+			return m, nil
+		}
+		m.followUpLoading = false
+		idx, ok := m.sigIndex[msg.signature]
+		if !ok {
+			return m, nil
+		}
+		if msg.err != nil {
+			return m, m.setFlash("Follow-up failed: "+msg.err.Error(), true)
+		}
+		m.totalTokens += msg.usage.TotalTokens
+		m.incidents[idx].FollowUps = append(m.incidents[idx].FollowUps, llm.Message{
+			Role:    "assistant",
+			Content: msg.answer,
+		})
+		return m, nil
+
+	case clipboardMsg:
+		if msg.err != nil {
+			return m, m.setFlash("copy failed: "+msg.err.Error(), true)
+		}
+		if msg.kind == "compact" {
+			return m, m.setFlash("copied compact prompt", false)
+		}
+		return m, m.setFlash("copied full prompt", false)
+
+	case clearFlashMsg:
+		if !m.flashUntil.IsZero() && time.Now().After(m.flashUntil) {
+			m.flashMsg = ""
+			m.flashUntil = time.Time{}
+		}
+		return m, nil
+
+	case tea.KeyMsg:
+		if m.confirmRestartTarget != "" {
+			return m.handleRestartConfirmKey(msg)
+		}
+		if m.filterOpen {
+			return m.handleFilterKey(msg)
+		}
+		if m.followUpOpen {
+			return m.handleFollowUpKey(msg)
+		}
+		if m.promptPreviewOpen {
+			return m.handlePromptPreviewKey(msg)
+		}
+		if m.mode == modePicker {
+			return m.handlePickerKey(msg)
+		}
+		return m.handleCockpitKey(msg)
+	}
+
+	return m, nil
+}
+
+// View renders the active screen (picker or 2-panel live cockpit).
+func (m *AppModel) View() string {
+	if m.mode == modePicker {
+		return renderPickerView(m)
+	}
+	return renderCockpitView(m)
+}
+
+func (m *AppModel) handlePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "q", "ctrl+c":
+		m.shutdown()
+		return m, tea.Quit
+	case "up", "k":
+		if m.pickerIdx > 0 {
+			m.pickerIdx--
+		}
+	case "down", "j":
+		if m.pickerIdx < len(m.targets)-1 {
+			m.pickerIdx++
+		}
+	case "r":
+		return m, m.loadTargetsCmd()
+	case "enter":
+		if len(m.targets) > 0 && m.pickerIdx < len(m.targets) {
+			return m, m.attachTarget(m.targets[m.pickerIdx])
+		}
+	}
+	return m, nil
+}
+
+func (m *AppModel) handleCockpitKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "q", "ctrl+c":
+		m.shutdown()
+		return m, tea.Quit
+	case "up", "k":
+		m.moveSelection(-1)
+	case "down", "j":
+		m.moveSelection(1)
+	case "m":
+		if m.notifier != nil {
+			muted := m.notifier.ToggleMute()
+			if muted {
+				return m, m.setFlash("Notifications muted", false)
+			}
+			return m, m.setFlash("Notifications unmuted", false)
+		}
+	case "c":
+		m.detachTarget()
+		m.mode = modePicker
+		return m, m.loadTargetsCmd()
+	case "y":
+		return m, m.copySelectedPromptCmd(false)
+	case "Y":
+		return m, m.copySelectedPromptCmd(true)
+	case "p":
+		if len(m.incidents) == 0 || m.selectedIdx >= len(m.incidents) {
+			return m, m.setFlash("no incident selected", true)
+		}
+		m.promptPreviewOpen = true
+		m.promptScroll = 0
+		return m, nil
+	case "a":
+		return m, m.reanalyzeSelectedCmd()
+	case "h":
+		return m, m.fetchHistoryCmd()
+	case "i":
+		return m, m.ignoreSelectedCmd()
+	case "/":
+		m.filterOpen = true
+		m.filterInput.SetValue(m.filterQuery)
+		m.filterInput.Focus()
+		return m, textinput.Blink
+	case "R":
+		return m, m.requestRestartCmd()
+	case "esc":
+		if m.filterQuery != "" {
+			m.filterQuery = ""
+			m.filterInput.SetValue("")
+			return m, m.setFlash("filter cleared", false)
+		}
+	case "?":
+		if len(m.incidents) == 0 || m.selectedIdx >= len(m.incidents) {
+			return m, m.setFlash("No incident selected for follow-up", true)
+		}
+		m.followUpOpen = true
+		m.followUpInput.Focus()
+		return m, textinput.Blink
+	}
+	return m, nil
+}
+
+func (m *AppModel) handleFilterKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		m.filterOpen = false
+		m.filterQuery = ""
+		m.filterInput.SetValue("")
+		m.filterInput.Blur()
+		return m, nil
+	case "enter":
+		m.filterOpen = false
+		m.filterQuery = strings.TrimSpace(m.filterInput.Value())
+		m.filterInput.Blur()
+		m.ensureValidSelection()
+		return m, nil
+	case "ctrl+c":
+		m.shutdown()
+		return m, tea.Quit
+	}
+	var cmd tea.Cmd
+	m.filterInput, cmd = m.filterInput.Update(msg)
+	m.filterQuery = strings.TrimSpace(m.filterInput.Value())
+	m.ensureValidSelection()
+	return m, cmd
+}
+
+func (m *AppModel) handleRestartConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	targetID := m.confirmRestartID
+	targetName := m.confirmRestartTarget
+	m.confirmRestartID = ""
+	m.confirmRestartTarget = ""
+
+	if strings.EqualFold(msg.String(), "y") && m.dockerCli != nil && targetID != "" {
+		cli := m.dockerCli
+		ctx := m.parentCtx
+		sid := m.sessionID
+		return m, func() tea.Msg {
+			tctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			defer cancel()
+			err := cli.RestartContainer(tctx, targetID, 10)
+			return restartMsg{sessionID: sid, name: targetName, err: err}
+		}
+	}
+	return m, m.setFlash("restart canceled", false)
+}
+
+func (m *AppModel) requestRestartCmd() tea.Cmd {
+	if m.activeTarget == nil || len(m.activeTarget.Containers) == 0 {
+		return nil
+	}
+	c := m.activeTarget.Containers[0]
+	if len(m.incidents) > 0 && m.selectedIdx >= 0 && m.selectedIdx < len(m.incidents) {
+		targetID := m.incidents[m.selectedIdx].Event.ContainerID
+		for _, candidate := range m.activeTarget.Containers {
+			if candidate.ID == targetID {
+				c = candidate
+				break
+			}
+		}
+	}
+	m.confirmRestartID = c.ID
+	m.confirmRestartTarget = c.Name
+	if c.ComposeService != "" {
+		m.confirmRestartTarget = c.ComposeService
+	}
+	return nil
+}
+
+func (m *AppModel) ignoreSelectedCmd() tea.Cmd {
+	if len(m.incidents) == 0 || m.selectedIdx < 0 || m.selectedIdx >= len(m.incidents) {
+		return nil
+	}
+	inc := m.incidents[m.selectedIdx]
+	sig := inc.Event.Signature
+	note := inc.Event.Headline
+	if m.ignoreList != nil {
+		if err := m.ignoreList.AddSignature(sig, note); err != nil {
+			return m.setFlash("ignore failed: "+err.Error(), true)
+		}
+	}
+	m.incidents = append(m.incidents[:m.selectedIdx], m.incidents[m.selectedIdx+1:]...)
+	m.rebuildSigIndex()
+	m.ensureValidSelection()
+	short := sig
+	if len(short) > 8 {
+		short = short[:8]
+	}
+	return m.setFlash("ignored "+short+" (.vigilignore)", false)
+}
+
+func (m *AppModel) rebuildSigIndex() {
+	m.sigIndex = make(map[string]int, len(m.incidents))
+	for i, inc := range m.incidents {
+		m.sigIndex[inc.Event.Signature] = i
+	}
+}
+
+func (m *AppModel) filteredIncidentIndices() []int {
+	q := strings.ToLower(strings.TrimSpace(m.filterQuery))
+	indices := make([]int, 0, len(m.incidents))
+	for i, inc := range m.incidents {
+		if q == "" ||
+			strings.Contains(strings.ToLower(inc.Event.Headline), q) ||
+			strings.Contains(strings.ToLower(inc.Event.Service), q) ||
+			strings.Contains(strings.ToLower(inc.Event.SourceFile), q) {
+			indices = append(indices, i)
+		}
+	}
+	return indices
+}
+
+func (m *AppModel) moveSelection(delta int) {
+	visible := m.filteredIncidentIndices()
+	if len(visible) == 0 {
+		m.selectedIdx = 0
+		return
+	}
+	curPos := 0
+	for pos, realIdx := range visible {
+		if realIdx == m.selectedIdx {
+			curPos = pos
+			break
+		}
+	}
+	nextPos := curPos + delta
+	if nextPos < 0 {
+		nextPos = 0
+	}
+	if nextPos >= len(visible) {
+		nextPos = len(visible) - 1
+	}
+	m.selectedIdx = visible[nextPos]
+}
+
+func (m *AppModel) ensureValidSelection() {
+	visible := m.filteredIncidentIndices()
+	if len(visible) == 0 {
+		m.selectedIdx = 0
+		return
+	}
+	for _, realIdx := range visible {
+		if realIdx == m.selectedIdx {
+			return
+		}
+	}
+	m.selectedIdx = visible[0]
+}
+
+func (m *AppModel) handleFollowUpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		m.followUpOpen = false
+		m.followUpInput.Blur()
+		return m, nil
+	case "ctrl+c":
+		m.shutdown()
+		return m, tea.Quit
+	case "enter":
+		q := strings.TrimSpace(m.followUpInput.Value())
+		m.followUpInput.SetValue("")
+		m.followUpOpen = false
+		m.followUpInput.Blur()
+		if q == "" || len(m.incidents) == 0 || m.selectedIdx >= len(m.incidents) {
+			return m, nil
+		}
+		inc := m.incidents[m.selectedIdx]
+		inc.FollowUps = append(inc.FollowUps, llm.Message{Role: "user", Content: q})
+		m.followUpLoading = true
+		return m, m.runFollowUpCmd(inc, q)
+	}
+
+	var cmd tea.Cmd
+	m.followUpInput, cmd = m.followUpInput.Update(msg)
+	return m, cmd
+}
+
+func (m *AppModel) loadTargetsCmd() tea.Cmd {
+	if m.dockerCli == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(m.parentCtx, 5*time.Second)
+		defer cancel()
+		targets, err := m.dockerCli.ListTargets(ctx)
+		return targetsLoadedMsg{targets: targets, err: err}
+	}
+}
+
+func (m *AppModel) attachTarget(t docker.Target) tea.Cmd {
+	m.detachTarget()
+	m.watchCtx, m.watchCancel = context.WithCancel(m.parentCtx)
+
+	tCopy := t
+	m.activeTarget = &tCopy
+	m.mode = modeCockpit
+	m.streamErr = ""
+	m.linesSeen = 0
+	m.incidents = nil
+	m.sigIndex = make(map[string]int)
+	m.selectedIdx = 0
+	m.assembler = detect.NewAssembler()
+	m.logRing = detect.NewRingBuffer[string](m.cfg.RingBufferSize)
+	m.statsByID = make(map[string]docker.ContainerStats)
+	m.confirmRestartID = ""
+	m.confirmRestartTarget = ""
+	m.promptPreviewOpen = false
+	m.promptScroll = 0
+	m.filterOpen = false
+	m.filterQuery = ""
+	m.filterInput.SetValue("")
+	m.filterInput.Blur()
+	m.followUpOpen = false
+	m.followUpLoading = false
+	m.followUpInput.SetValue("")
+	m.followUpInput.Blur()
+	m.analyzingCount = 0
+
+	// Collect mounts and IDs across the attached target.
+	var mounts []docker.Mount
+	ids := make([]string, 0, len(t.Containers))
+	for _, c := range t.Containers {
+		ids = append(ids, c.ID)
+		mounts = append(mounts, c.Mounts...)
+	}
+
+	var pol *redact.Policy
+	if m.sourceRoot != "" {
+		if p, err := redact.NewPolicy(m.sourceRoot); err == nil {
+			pol = p
+		}
+	}
+	reg, _ := tools.NewDetectiveRegistry(tools.Options{
+		SourceRoot: m.sourceRoot,
+		Mounts:     mounts,
+		Docker:     m.dockerCli,
+		Containers: t.Containers,
+	})
+	m.investigator = agent.NewInvestigator(m.provider, reg, agent.Config{
+		Model:          m.cfg.Model,
+		MaxSteps:       5,
+		SourcePolicy:   pol,
+		ContainerMount: mounts,
+	})
+
+	if m.dockerCli == nil {
+		return nil
+	}
+
+	opts := docker.LogOptions{Since: time.Now(), Follow: true}
+	sid := m.sessionID
+	m.streamLines, m.streamErrs = docker.FanInLogs(m.watchCtx, m.dockerCli, t.Containers, opts)
+	m.streamEvents, _ = m.dockerCli.WatchEvents(m.watchCtx, ids)
+
+	return tea.Batch(
+		waitForLogLine(sid, m.streamLines, m.streamErrs),
+		waitForEvent(sid, m.streamEvents),
+		m.pollStatsCmd(),
+	)
+}
+
+func (m *AppModel) detachTarget() {
+	m.sessionID++
+	if m.watchCancel != nil {
+		m.watchCancel()
+		m.watchCancel = nil
+	}
+	m.streamLines = nil
+	m.streamErrs = nil
+	m.streamEvents = nil
+}
+
+func (m *AppModel) shutdown() {
+	m.detachTarget()
+	if m.parentCancel != nil {
+		m.parentCancel()
+	}
+}
+
+func (m *AppModel) ingestLogLine(l docker.LogLine, cmds *[]tea.Cmd) {
+	m.linesSeen++
+	display := l.Message
+	if l.Service != "" {
+		display = fmt.Sprintf("[%s] %s", l.Service, l.Message)
+	}
+	m.logRing.Push(display)
+
+	if ev := m.assembler.Ingest(detect.LogEntry{
+		ContainerID:   l.ContainerID,
+		ContainerName: l.ContainerName,
+		Service:       l.Service,
+		Stream:        l.Stream,
+		Timestamp:     l.Timestamp,
+		Message:       l.Message,
+	}); ev != nil {
+		m.recordErrorEvent(*ev, cmds)
+	}
+}
+
+func (m *AppModel) recordErrorEvent(ev detect.ErrorEvent, cmds *[]tea.Cmd) {
+	if m.ignoreList != nil && m.ignoreList.Matches(ev) {
+		return
+	}
+	now := ev.Timestamp
+	if now.IsZero() {
+		now = time.Now()
+	}
+	dec := m.gate.Evaluate(ev.Signature)
+	idx, exists := m.sigIndex[ev.Signature]
+	if !exists {
+		tracker := detect.NewActivityTracker()
+		tracker.Record(now)
+		inc := &Incident{
+			Event:    ev,
+			Count:    dec.Count,
+			State:    IncidentPending,
+			Activity: tracker,
+		}
+		m.incidents = append(m.incidents, inc)
+		idx = len(m.incidents) - 1
+		m.sigIndex[ev.Signature] = idx
+		if len(m.incidents) == 1 {
+			m.selectedIdx = 0
+		}
+	} else {
+		m.incidents[idx].Count = dec.Count
+		m.incidents[idx].Event.Timestamp = ev.Timestamp
+		if m.incidents[idx].Activity == nil {
+			m.incidents[idx].Activity = detect.NewActivityTracker()
+		}
+		m.incidents[idx].Activity.Record(now)
+	}
+
+	inc := m.incidents[idx]
+	if !dec.AllowLLM {
+		if !exists {
+			inc.State = IncidentSuppressed
+			inc.SuppressedWhy = dec.SuppressionReason
+		}
+		return
+	}
+
+	if m.provider == nil || m.investigator == nil {
+		inc.State = IncidentFailed
+		inc.AnalysisErr = "No API key configured (set VIGIL_API_KEY or GEMINI_API_KEY)"
+		if m.notifier != nil {
+			m.notifier.Notify(notify.Alert{
+				Title:    fmt.Sprintf("vigil [%s] %s", ev.Service, ev.Severity),
+				Body:     ev.Headline,
+				Severity: string(ev.Severity),
+			})
+		}
+		return
+	}
+
+	inc.State = IncidentAnalyzing
+	inc.SuppressedWhy = ""
+	m.analyzingCount++
+	*cmds = append(*cmds, m.investigateCmd(ev))
+}
+
+func (m *AppModel) investigateCmd(ev detect.ErrorEvent) tea.Cmd {
+	inv := m.investigator
+	sid := m.sessionID
+	ctx := m.watchCtx
+	if ctx == nil {
+		ctx = m.parentCtx
+	}
+	return func() tea.Msg {
+		diag, err := inv.Investigate(ctx, ev)
+		return diagnosisMsg{sessionID: sid, signature: ev.Signature, diag: diag, err: err}
+	}
+}
+
+func (m *AppModel) reanalyzeSelectedCmd() tea.Cmd {
+	if len(m.incidents) == 0 || m.selectedIdx >= len(m.incidents) {
+		return nil
+	}
+	if m.provider == nil || m.investigator == nil {
+		return m.setFlash("Set VIGIL_API_KEY or GEMINI_API_KEY to run AI diagnosis", true)
+	}
+	inc := m.incidents[m.selectedIdx]
+	m.gate.ForceAllow(inc.Event.Signature)
+	inc.State = IncidentAnalyzing
+	inc.AnalysisErr = ""
+	inc.SuppressedWhy = ""
+	m.analyzingCount++
+	return m.investigateCmd(inc.Event)
+}
+
+func (m *AppModel) handlePromptPreviewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "q", "ctrl+c":
+		m.shutdown()
+		return m, tea.Quit
+	case "p", "esc":
+		m.promptPreviewOpen = false
+		m.promptScroll = 0
+		return m, nil
+	case "up", "k":
+		if m.promptScroll > 0 {
+			m.promptScroll--
+		}
+	case "down", "j":
+		m.promptScroll++
+	case "y":
+		return m, m.copySelectedPromptCmd(false)
+	case "Y":
+		return m, m.copySelectedPromptCmd(true)
+	}
+	return m, nil
+}
+
+func (m *AppModel) copySelectedPromptCmd(compact bool) tea.Cmd {
+	if len(m.incidents) == 0 || m.selectedIdx >= len(m.incidents) {
+		return m.setFlash("No incident selected to copy", true)
+	}
+	inc := m.incidents[m.selectedIdx]
+	var prompt string
+	kind := "full"
+	if compact {
+		kind = "compact"
+		prompt = m.buildCompactPromptForIncident(inc)
+	} else {
+		prompt = m.buildFullPromptForIncident(inc)
+	}
+	clip := m.clipboard
+	ctx := m.parentCtx
+	return func() tea.Msg {
+		tctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		return clipboardMsg{kind: kind, err: clip.Copy(tctx, prompt)}
+	}
+}
+
+func (m *AppModel) promptBundleOpts(inc *Incident) agent.PromptBundleOptions {
+	var isSpike bool
+	if inc.Activity != nil {
+		_, isSpike = inc.Activity.Render(time.Now())
+	}
+	var statsPtr *docker.ContainerStats
+	if st, ok := m.statsByID[inc.Event.ContainerID]; ok {
+		stCopy := st
+		statsPtr = &stCopy
+	}
+	return agent.PromptBundleOptions{
+		RepeatCount: inc.Count,
+		IsSpike:     isSpike,
+		Stats:       statsPtr,
+	}
+}
+
+func (m *AppModel) buildFullPromptForIncident(inc *Incident) string {
+	var d agent.Diagnosis
+	if inc.Diagnosis != nil {
+		d = *inc.Diagnosis
+	} else {
+		d = agent.Diagnosis{
+			Summary:      inc.Event.Headline,
+			AffectedFile: inc.Event.SourceFile,
+			AffectedLine: inc.Event.SourceLine,
+		}
+	}
+	return agent.BuildFixPrompt(inc.Event, d, m.promptBundleOpts(inc))
+}
+
+func (m *AppModel) buildCompactPromptForIncident(inc *Incident) string {
+	var d agent.Diagnosis
+	if inc.Diagnosis != nil {
+		d = *inc.Diagnosis
+	} else {
+		d = agent.Diagnosis{
+			Summary:      inc.Event.Headline,
+			AffectedFile: inc.Event.SourceFile,
+			AffectedLine: inc.Event.SourceLine,
+		}
+	}
+	return agent.BuildCompactPrompt(inc.Event, d, m.promptBundleOpts(inc))
+}
+
+func (m *AppModel) runFollowUpCmd(inc *Incident, question string) tea.Cmd {
+	if m.investigator == nil || m.provider == nil {
+		m.followUpLoading = false
+		return m.setFlash("No LLM provider configured", true)
+	}
+	ev := inc.Event
+	var diag agent.Diagnosis
+	if inc.Diagnosis != nil {
+		diag = *inc.Diagnosis
+	}
+	history := append([]llm.Message(nil), inc.FollowUps...)
+	inv := m.investigator
+	sid := m.sessionID
+	ctx := m.watchCtx
+	if ctx == nil {
+		ctx = m.parentCtx
+	}
+	return func() tea.Msg {
+		ans, usage, err := inv.FollowUp(ctx, ev, diag, history, question)
+		return followUpMsg{sessionID: sid, signature: ev.Signature, answer: ans, usage: usage, err: err}
+	}
+}
+
+func (m *AppModel) fetchHistoryCmd() tea.Cmd {
+	if m.dockerCli == nil || m.activeTarget == nil {
+		return nil
+	}
+	containers := append([]docker.ContainerInfo(nil), m.activeTarget.Containers...)
+	cli := m.dockerCli
+	sid := m.sessionID
+	ctx := m.watchCtx
+	if ctx == nil {
+		ctx = m.parentCtx
+	}
+	return func() tea.Msg {
+		since := time.Now().Add(-5 * time.Minute)
+		var all []docker.LogLine
+		for _, c := range containers {
+			lines, err := cli.FetchLogs(ctx, c.ID, docker.LogOptions{Since: since, Tail: "200"})
+			if err != nil {
+				return historyMsg{sessionID: sid, err: err}
+			}
+			all = append(all, lines...)
+		}
+		return historyMsg{sessionID: sid, lines: all}
+	}
+}
+
+func (m *AppModel) setFlash(msg string, isErr bool) tea.Cmd {
+	m.flashMsg = msg
+	m.flashIsErr = isErr
+	m.flashUntil = time.Now().Add(4 * time.Second)
+	return tea.Tick(4*time.Second, func(time.Time) tea.Msg { return clearFlashMsg{} })
+}
+
+func waitForLogLine(sessionID uint64, lines <-chan docker.LogLine, errs <-chan error) tea.Cmd {
+	if lines == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		for lines != nil || errs != nil {
+			select {
+			case l, ok := <-lines:
+				if !ok {
+					return streamClosedMsg{sessionID: sessionID}
+				}
+				return logLineMsg{sessionID: sessionID, line: l}
+			case err, ok := <-errs:
+				if !ok {
+					errs = nil
+					continue
+				}
+				if err != nil {
+					return streamErrMsg{sessionID: sessionID, err: err}
+				}
+			}
+		}
+		return streamClosedMsg{sessionID: sessionID}
+	}
+}
+
+func waitForEvent(sessionID uint64, events <-chan docker.LifecycleEvent) tea.Cmd {
+	if events == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		ev, ok := <-events
+		if !ok {
+			return nil
+		}
+		return lifecycleMsg{sessionID: sessionID, ev: ev}
+	}
+}
+
+func flushTickCmd() tea.Cmd {
+	return tea.Tick(250*time.Millisecond, func(t time.Time) tea.Msg {
+		return flushTickMsg(t)
+	})
+}
+
+func statsTickCmd() tea.Cmd {
+	return tea.Tick(3*time.Second, func(t time.Time) tea.Msg {
+		return statsTickMsg(t)
+	})
+}
+
+func (m *AppModel) pollStatsCmd() tea.Cmd {
+	if m.dockerCli == nil || m.activeTarget == nil {
+		return nil
+	}
+	containers := append([]docker.ContainerInfo(nil), m.activeTarget.Containers...)
+	cli := m.dockerCli
+	sid := m.sessionID
+	ctx := m.watchCtx
+	if ctx == nil {
+		ctx = m.parentCtx
+	}
+	return func() tea.Msg {
+		tctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		out := make([]docker.ContainerStats, 0, len(containers))
+		for _, c := range containers {
+			st, err := cli.ContainerStats(tctx, c.ID)
+			if err != nil {
+				continue
+			}
+			if c.ComposeService != "" {
+				st.Service = c.ComposeService
+			} else {
+				st.Service = c.Name
+			}
+			out = append(out, st)
+		}
+		return statsMsg{sessionID: sid, stats: out}
+	}
+}
