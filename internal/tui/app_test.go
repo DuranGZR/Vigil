@@ -388,12 +388,13 @@ func TestIngestLogLineScrubsSecretsBeforeLogRingAndView(t *testing.T) {
 	})
 
 	var cmds []tea.Cmd
+	fakeGeminiKey := "AIza" + "SyLIVECANARY12345678901234567890"
 	m.ingestLogLine(docker.LogLine{
 		ContainerID: "c1",
 		Service:     "api",
 		Stream:      "stderr",
 		Timestamp:   time.Now(),
-		Message:     "\x1b[31mERROR\x1b[0m auth failed Authorization: Bearer LIVE_CANARY_BEARER GEMINI_API_KEY=AIzaSyLIVECANARY12345678901234567890",
+		Message:     "\x1b[31mERROR\x1b[0m auth failed Authorization: Bearer LIVE_CANARY_BEARER GEMINI_API_KEY=" + fakeGeminiKey,
 	}, &cmds)
 	for _, ev := range m.assembler.Flush() {
 		m.recordErrorEvent(ev, &cmds)
@@ -401,7 +402,7 @@ func TestIngestLogLineScrubsSecretsBeforeLogRingAndView(t *testing.T) {
 
 	ringText := strings.Join(m.logRing.Snapshot(), "\n")
 	viewText := m.View()
-	for _, secret := range []string{"LIVE_CANARY_BEARER", "AIzaSyLIVECANARY12345678901234567890"} {
+	for _, secret := range []string{"LIVE_CANARY_BEARER", fakeGeminiKey} {
 		if strings.Contains(ringText, secret) {
 			t.Fatalf("secret %q leaked into logRing: %q", secret, ringText)
 		}

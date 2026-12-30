@@ -19,7 +19,7 @@ func TestDetectiveRegistryReadAndSecurity(t *testing.T) {
 		t.Fatal(err)
 	}
 	ordersPath := filepath.Join(srcDir, "orders.ts")
-	content := "const a = 1\nconst apiKey = 'sk-proj-1234567890abcdefghijklmnop'\nconst total = cart.subtotal - cart.discount\n"
+	content := "const a = 1\nconst apiKey = '" + "sk-proj-" + "1234567890abcdefghijklmnop'\nconst total = cart.subtotal - cart.discount\n"
 	if err := os.WriteFile(ordersPath, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}

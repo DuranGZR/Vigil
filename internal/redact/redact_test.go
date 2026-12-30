@@ -34,20 +34,20 @@ func TestScrubSecrets(t *testing.T) {
 		},
 		{
 			name:   "gemini api key",
-			input:  "calling with AIzaSyDUMMYKEY1234567890abcdefgh",
-			secret: "AIzaSyDUMMYKEY1234567890abcdefgh",
+			input:  "calling with " + "AIza" + "SyDUMMYKEY1234567890abcdefgh",
+			secret: "AIza" + "SyDUMMYKEY1234567890abcdefgh",
 			keep:   "calling with [REDACTED]",
 		},
 		{
 			name:   "openai key",
-			input:  "key sk-proj-1234567890abcdefghijklmnop",
-			secret: "sk-proj-1234567890abcdefghijklmnop",
+			input:  "key " + "sk-proj-" + "1234567890abcdefghijklmnop",
+			secret: "sk-proj-" + "1234567890abcdefghijklmnop",
 			keep:   "key [REDACTED]",
 		},
 		{
 			name:   "github token",
-			input:  "auth ghp_1234567890abcdefghijklmnopqr",
-			secret: "ghp_1234567890abcdefghijklmnopqr",
+			input:  "auth " + "ghp_" + "1234567890abcdefghijklmnopqr",
+			secret: "ghp_" + "1234567890abcdefghijklmnopqr",
 			keep:   "auth [REDACTED]",
 		},
 		{
@@ -105,19 +105,19 @@ func TestScrubIdempotentAndNoDoubleBrackets(t *testing.T) {
 		want  string
 	}{
 		{
-			input: "GEMINI_API_KEY=AIzaSyFAKECANARY12345678901234567890123",
+			input: "GEMINI_API_KEY=" + "AIza" + "SyFAKECANARY12345678901234567890123",
 			want:  "GEMINI_API_KEY=[REDACTED]",
 		},
 		{
-			input: "OPENAI_API_KEY=sk-proj-1234567890abcdefghijklmnop",
+			input: "OPENAI_API_KEY=" + "sk-proj-" + "1234567890abcdefghijklmnop",
 			want:  "OPENAI_API_KEY=[REDACTED]",
 		},
 		{
-			input: "GITHUB_TOKEN=ghp_1234567890abcdefghijklmnopqr",
+			input: "GITHUB_TOKEN=" + "ghp_" + "1234567890abcdefghijklmnopqr",
 			want:  "GITHUB_TOKEN=[REDACTED]",
 		},
 		{
-			input: "GEMINI_API_KEY=AIzaSyFAKECANARY12345678901234567890123 dsn=postgres://admin:secretpass@db:5432/app",
+			input: "GEMINI_API_KEY=" + "AIza" + "SyFAKECANARY12345678901234567890123 dsn=postgres://admin:secretpass@db:5432/app",
 			want:  "GEMINI_API_KEY=[REDACTED] dsn=postgres://admin:[REDACTED]@db:5432/app",
 		},
 	}

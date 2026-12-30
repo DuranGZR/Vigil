@@ -468,19 +468,20 @@ func TestAssemblerScrubsSecretsFromHeadlineAndRawBlock(t *testing.T) {
 		Timestamp:   now,
 		Message:     "INFO auth Bearer preSecretToken999",
 	})
+	fakeGeminiKey := "AIza" + "SyFAKE12345678901234567890123"
 	_ = asm.Ingest(LogEntry{
 		ContainerID: "c-sec",
 		Service:     "api",
 		Stream:      "stderr",
 		Timestamp:   now,
-		Message:     "ERROR failed Authorization: Bearer secret123 GEMINI_API_KEY=AIzaSyFAKE12345678901234567890123",
+		Message:     "ERROR failed Authorization: Bearer secret123 GEMINI_API_KEY=" + fakeGeminiKey,
 	})
 	events := asm.Flush()
 	if len(events) != 1 {
 		t.Fatalf("expected 1 event, got %d", len(events))
 	}
 	ev := events[0]
-	for _, secret := range []string{"secret123", "preSecretToken999", "AIzaSyFAKE12345678901234567890123"} {
+	for _, secret := range []string{"secret123", "preSecretToken999", fakeGeminiKey} {
 		if strings.Contains(ev.Headline, secret) || strings.Contains(ev.RawBlock, secret) || strings.Contains(strings.Join(ev.ContextLines, "\n"), secret) {
 			t.Fatalf("secret %q leaked into ErrorEvent: %+v", secret, ev)
 		}
