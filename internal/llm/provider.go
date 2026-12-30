@@ -7,18 +7,20 @@ import (
 
 // ToolCall represents a function/tool invocation requested by the LLM.
 type ToolCall struct {
-	ID        string
-	Name      string
-	Arguments json.RawMessage
+	ID           string
+	Name         string
+	Arguments    json.RawMessage
+	ExtraContent json.RawMessage
 }
 
 // Message represents a single chat turn sent to or received from an LLM provider.
 type Message struct {
-	Role       string
-	Content    string
-	ToolCalls  []ToolCall
-	ToolCallID string
-	Name       string
+	Role         string
+	Content      string
+	ToolCalls    []ToolCall
+	ToolCallID   string
+	Name         string
+	ExtraContent json.RawMessage
 }
 
 // ToolDefinition describes a callable tool schema in provider-agnostic form.

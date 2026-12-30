@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -121,5 +122,70 @@ func TestOpenAICompatClientRedactsKeyInErrors(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), secret) {
 		t.Fatalf("error leaked API key: %s", err.Error())
+	}
+}
+
+func TestOpenAICompatPreservesExtraContentThoughtSignature(t *testing.T) {
+	var turn atomic.Int32
+	var secondReqBody string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if turn.Add(1) == 1 {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"choices": [{
+					"finish_reason": "tool_calls",
+					"message": {
+						"role": "assistant",
+						"tool_calls": [{
+							"id": "call_1",
+							"type": "function",
+							"function": {"name": "read_file", "arguments": "{\"path\":\"main.go\"}"},
+							"extra_content": {"google": {"thought_signature": "sig-abc-123"}}
+						}]
+					}
+				}],
+				"usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
+			}`))
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		secondReqBody = string(raw)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"choices": [{
+				"finish_reason": "stop",
+				"message": {"role": "assistant", "content": "done"}
+			}],
+			"usage": {"prompt_tokens": 20, "completion_tokens": 3, "total_tokens": 23}
+		}`))
+	}))
+	defer srv.Close()
+
+	client := NewOpenAICompatClient(srv.URL, config.NewSecret("test-key"), srv.Client())
+	resp1, err := client.Complete(context.Background(), Request{
+		Model:    "gemini-3-flash-preview",
+		Messages: []Message{{Role: "user", Content: "check main.go"}},
+		Tools:    []ToolDefinition{{Name: "read_file", Description: "read", Parameters: map[string]any{"type": "object"}}},
+	})
+	if err != nil {
+		t.Fatalf("turn 1 failed: %v", err)
+	}
+	if len(resp1.Message.ToolCalls) != 1 || !strings.Contains(string(resp1.Message.ToolCalls[0].ExtraContent), "sig-abc-123") {
+		t.Fatalf("expected extra_content thought_signature preserved on turn 1, got %+v", resp1.Message.ToolCalls)
+	}
+
+	_, err = client.Complete(context.Background(), Request{
+		Model: "gemini-3-flash-preview",
+		Messages: []Message{
+			{Role: "user", Content: "check main.go"},
+			resp1.Message,
+			{Role: "tool", ToolCallID: "call_1", Name: "read_file", Content: "package main"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("turn 2 failed: %v", err)
+	}
+	if !strings.Contains(secondReqBody, `"thought_signature":"sig-abc-123"`) {
+		t.Fatalf("expected turn 2 outbound JSON to preserve thought_signature, got: %s", secondReqBody)
 	}
 }

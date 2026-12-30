@@ -52,9 +52,10 @@ type wireFunction struct {
 }
 
 type wireToolCall struct {
-	ID       string           `json:"id"`
-	Type     string           `json:"type"`
-	Function wireToolCallFunc `json:"function"`
+	ID           string           `json:"id"`
+	Type         string           `json:"type"`
+	Function     wireToolCallFunc `json:"function"`
+	ExtraContent json.RawMessage  `json:"extra_content,omitempty"`
 }
 
 type wireToolCallFunc struct {
@@ -63,11 +64,12 @@ type wireToolCallFunc struct {
 }
 
 type wireMessage struct {
-	Role       string         `json:"role"`
-	Content    string         `json:"content,omitempty"`
-	Name       string         `json:"name,omitempty"`
-	ToolCallID string         `json:"tool_call_id,omitempty"`
-	ToolCalls  []wireToolCall `json:"tool_calls,omitempty"`
+	Role         string          `json:"role"`
+	Content      string          `json:"content,omitempty"`
+	Name         string          `json:"name,omitempty"`
+	ToolCallID   string          `json:"tool_call_id,omitempty"`
+	ToolCalls    []wireToolCall  `json:"tool_calls,omitempty"`
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
 }
 
 type wireRequest struct {
@@ -196,8 +198,9 @@ func (c *OpenAICompatClient) doOnce(ctx context.Context, endpoint string, payloa
 
 	choice := wResp.Choices[0]
 	msg := Message{
-		Role:    choice.Message.Role,
-		Content: choice.Message.Content,
+		Role:         choice.Message.Role,
+		Content:      choice.Message.Content,
+		ExtraContent: choice.Message.ExtraContent,
 	}
 	if len(choice.Message.ToolCalls) > 0 {
 		msg.ToolCalls = make([]ToolCall, 0, len(choice.Message.ToolCalls))
@@ -207,9 +210,10 @@ func (c *OpenAICompatClient) doOnce(ctx context.Context, endpoint string, payloa
 				rawArgs = "{}"
 			}
 			msg.ToolCalls = append(msg.ToolCalls, ToolCall{
-				ID:        tc.ID,
-				Name:      tc.Function.Name,
-				Arguments: json.RawMessage(rawArgs),
+				ID:           tc.ID,
+				Name:         tc.Function.Name,
+				Arguments:    json.RawMessage(rawArgs),
+				ExtraContent: tc.ExtraContent,
 			})
 		}
 	}
@@ -229,10 +233,11 @@ func toWireMessages(msgs []Message) []wireMessage {
 	out := make([]wireMessage, 0, len(msgs))
 	for _, m := range msgs {
 		wm := wireMessage{
-			Role:       m.Role,
-			Content:    m.Content,
-			Name:       m.Name,
-			ToolCallID: m.ToolCallID,
+			Role:         m.Role,
+			Content:      m.Content,
+			Name:         m.Name,
+			ToolCallID:   m.ToolCallID,
+			ExtraContent: m.ExtraContent,
 		}
 		if len(m.ToolCalls) > 0 {
 			wm.ToolCalls = make([]wireToolCall, 0, len(m.ToolCalls))
@@ -248,6 +253,7 @@ func toWireMessages(msgs []Message) []wireMessage {
 						Name:      tc.Name,
 						Arguments: args,
 					},
+					ExtraContent: tc.ExtraContent,
 				})
 			}
 		}
