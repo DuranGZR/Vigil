@@ -15,18 +15,25 @@
       "hero.ctaSecondary": "Watch 30s Walkthrough",
       "tui.watching": "watching",
       "tui.incidents": "INCIDENTS",
-      "tui.stream": "STREAM  live",
+      "tui.streamTitle": "STREAM",
       "tui.filterPh": "/ filter...",
-      "tui.btnFull": "[y] copy full",
-      "tui.btnCompact": "[Y] compact",
-      "tui.btnPreview": "[p] preview",
-      "tui.btnFollowUp": "[?] follow-up",
-      "tui.kSelect": "select",
-      "tui.kCopy": "copy full",
-      "tui.kCompact": "compact",
-      "tui.kPreview": "preview",
-      "tui.kFollow": "follow-up",
-      "tui.kFilter": "filter",
+      "tui.actFull": "full",
+      "tui.actCompact": "compact",
+      "tui.actPreview": "preview",
+      "tui.actAsk": "ask",
+      "tui.kScroll": "scroll",
+      "tui.kPane": "pane",
+      "tui.kZoom": "zoom",
+      "tui.kPrompt": "prompt",
+      "tui.kResolve": "resolve",
+      "tui.kSvc": "svc",
+      "tui.kLogs": "logs",
+      "tui.kHelp": "help",
+      "tui.kClose": "close",
+      "tui.kBack": "back",
+      "tui.kCopyFull": "copy full",
+      "tui.kCopyCompact": "copy compact",
+      "tui.restore": "restore demo incidents",
       "tui.readOnly": "read-only AI tools · secret redaction active",
       "story.eyebrow": "scroll narrative",
       "story.title": "Four quiet steps from crash to <em>fix prompt.</em>",
@@ -116,18 +123,25 @@
       "hero.ctaSecondary": "30sn Demoyu İzle",
       "tui.watching": "izliyor",
       "tui.incidents": "HATALAR",
-      "tui.stream": "AKIŞ  canlı",
+      "tui.streamTitle": "AKIŞ",
       "tui.filterPh": "/ filtrele...",
-      "tui.btnFull": "[y] tam kopyala",
-      "tui.btnCompact": "[Y] kısa",
-      "tui.btnPreview": "[p] önizle",
-      "tui.btnFollowUp": "[?] ek soru",
-      "tui.kSelect": "seç",
-      "tui.kCopy": "tam kopyala",
-      "tui.kCompact": "kısa",
-      "tui.kPreview": "önizle",
-      "tui.kFollow": "ek soru",
-      "tui.kFilter": "filtrele",
+      "tui.actFull": "tam",
+      "tui.actCompact": "kısa",
+      "tui.actPreview": "önizle",
+      "tui.actAsk": "sor",
+      "tui.kScroll": "kaydır",
+      "tui.kPane": "panel",
+      "tui.kZoom": "büyüt",
+      "tui.kPrompt": "prompt",
+      "tui.kResolve": "çözüldü",
+      "tui.kSvc": "servis",
+      "tui.kLogs": "loglar",
+      "tui.kHelp": "yardım",
+      "tui.kClose": "kapat",
+      "tui.kBack": "geri",
+      "tui.kCopyFull": "tam kopyala",
+      "tui.kCopyCompact": "kısa kopyala",
+      "tui.restore": "demo hatalarını geri getir",
       "tui.readOnly": "salt-okunur AI araçları · gizli anahtar maskeleme aktif",
       "story.eyebrow": "adım adım akış",
       "story.title": "Çökmeden <em>çözüm prompt'una</em> dört sessiz adım.",
@@ -212,20 +226,40 @@
       dot: "sev-crimson",
       count: "×4",
       time: "10:02",
-      spark: "·····▃·▃▃▃██",
+      spark: "·····▂·▃▃█",
+      sparkSpike: true,
+      initialState: "diagnosed",
+      state: "diagnosed",
+      tokens: 685,
       headline: "TypeError: Cannot read properties of undefined",
       loc: "…/app/src/orders.ts:42",
-      meta: "3 tools · 685 tok",
-      summary: "calculateTotal() crashes when cart.promo is undefined on /checkout.",
+      headerLoc: "src/orders.ts:42",
+      toolsMeta: "read_file · git_diff · docker_logs  —  685 tok",
       root: "checkoutHandler() passes req.body.cart straight to calculateTotal() after a recent refactor in git_diff removed the empty-cart guard.",
+      evidence: [
+        "src/orders.ts:42 dereferences cart.promo.discount without checking cart.promo",
+        "git_diff shows optional chaining removed from checkout.ts:19 in the last edit"
+      ],
       code: [
-        ["40", "const subtotal = cart.items.reduce((s, i) => s + i.price, 0)", false],
-        ["41", "const shipping = subtotal > 500 ? 0 : 39", false],
-        [">>>", "const finalTotal = subtotal + shipping - cart.promo.discount", true],
-        ["43", "return Math.max(0, finalTotal)", false]
+        ["39", "export function calculateTotal(cart: Cart) {", false],
+        ["40", "  const subtotal = cart.items.reduce((s, i) => s + i.price, 0)", false],
+        ["41", "  const shipping = subtotal > 500 ? 0 : 39", false],
+        ["42", "  const finalTotal = subtotal + shipping - cart.promo.discount", true],
+        ["43", "  return Math.max(0, finalTotal)", false],
+        ["44", "}", false]
       ],
       fix: "Use cart.promo?.discount ?? 0 at src/orders.ts:42 and return HTTP 400 when cart is empty in checkout.ts:19.",
       verify: "npm test -- orders.spec.ts",
+      rawError: `TypeError: Cannot read properties of undefined (reading 'discount')\n    at calculateTotal (/app/src/orders.ts:42:34)\n    at Layer.handle [as handle_request] (/app/node_modules/express/lib/router/layer.js:95:5)\n    at checkoutHandler (/app/src/routes/checkout.ts:19:18)`,
+      followUp: {
+        en: ["Could this hit guest checkout?", "Yes — optional chaining at orders.ts:42 protects both guest and promo-less carts."],
+        tr: ["Bu misafir sepetini de etkiler mi?", "Evet — orders.ts:42 satırındaki optional chaining hem misafir hem promosyonsuz sepetleri korur."]
+      },
+      promptLines: [
+        "- **Service:** `api` · **Severity:** `ERROR` · **Occurrences:** ×4 [SPIKE]",
+        "- **Location:** `src/orders.ts:42` · **Related:** `src/routes/checkout.ts:19`",
+        "- **Root Cause:** checkoutHandler() passes unguarded cart.promo to calculateTotal()"
+      ],
       fullPrompt: `# Fix Docker Runtime Error (detected by vigil)
 
 - **Service:** \`api\`
@@ -256,21 +290,37 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       count: "×1",
       time: "09:59",
       spark: "·········▂▅█",
+      sparkSpike: true,
+      initialState: "analyzing",
+      state: "analyzing",
+      tokens: 410,
       headline: "remaining connection slots are reserved for superuser",
       loc: "…/src/db/pool.ts:14",
-      stateText: "· analyzing",
-      stateClass: "inc-state-amber",
-      meta: "investigating…",
-      summary: "Connection pool exhausted under concurrent checkout bursts.",
-      root: "Detective is inspecting src/db/pool.ts and sibling api logs to verify whether connections leak on early return paths.",
+      headerLoc: "src/db/pool.ts:14",
+      toolsMeta: "read_file · docker_logs · docker_inspect  —  410 tok",
+      root: "Concurrent /checkout retries exhausted the 20-slot pool because early-return paths never released clients back to pg.Pool.",
+      evidence: [
+        "postgres reports DETAIL: remaining connection slots are reserved for superuser",
+        "src/db/pool.ts sets max: 20 with no idleTimeoutMillis or connectionTimeoutMillis"
+      ],
       code: [
         ["12", "export const pool = new Pool({", false],
         ["13", "  connectionString: process.env.DATABASE_URL,", false],
-        [">>>", "  max: 20, // verify idleTimeoutMillis", true],
+        ["14", "  max: 20, // missing idleTimeoutMillis", true],
         ["15", "})", false]
       ],
-      fix: "Pending tool confirmation (calling docker_logs on api & worker).",
+      fix: "Set idleTimeoutMillis: 30000 and connectionTimeoutMillis: 5000 in src/db/pool.ts:14, and ensure client.release() runs inside finally blocks.",
       verify: "docker compose logs postgres --tail=50",
+      rawError: `2026-12-30 09:59:14.212 UTC [42] FATAL:  remaining connection slots are reserved for non-replication superuser connections\nDETAIL:  20/20 client slots active (service=api, pool=default)\nHINT:  Check leaked clients or raise max_connections in postgresql.conf.`,
+      followUp: {
+        en: ["Should we raise max_connections first?", "Release leaked clients first and add idleTimeoutMillis; raising slots only delays saturation."],
+        tr: ["Önce max_connections mı artırmalı?", "Önce sızan client'ları serbest bırakıp idleTimeoutMillis ekle; limit artırmak sadece tıkanmayı erteler."]
+      },
+      promptLines: [
+        "- **Service:** `postgres` · **Severity:** `FATAL` · **Occurrences:** ×1",
+        "- **Location:** `src/db/pool.ts:14`",
+        "- **Error:** remaining connection slots are reserved for superuser connections"
+      ],
       fullPrompt: `# Fix Docker FATAL Error (detected by vigil)\n- **Service:** \`postgres\`\n- **Location:** \`src/db/pool.ts:14\`\n- **Headline:** remaining connection slots are reserved for superuser`,
       compactPrompt: `Fix postgres FATAL at src/db/pool.ts:14: remaining connection slots are reserved for superuser.`
     },
@@ -282,24 +332,57 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       count: "×2",
       time: "09:55",
       spark: "··▂··▂······",
+      sparkSpike: false,
+      initialState: "cooldown",
+      state: "cooldown",
+      tokens: 320,
       headline: "ETIMEDOUT connecting to smtp.mailtrap.io:587",
       loc: "cooldown active (42s left)",
-      stateText: "· cooldown",
-      stateClass: "inc-state-dim",
-      meta: "deduped · 0 extra tok",
-      summary: "Outbound SMTP connection timed out twice inside 60s window.",
-      root: "Duplicate signature suppressed by vigil's 60s cooldown gate to preserve API quota while the error persists.",
-      code: [
-        ["27", "const transporter = nodemailer.createTransport({", false],
-        [">>>", "  host: process.env.SMTP_HOST, port: 587,", true],
-        ["29", "  connectionTimeout: 5000,", false]
+      headerLoc: "src/mail/transport.ts:28",
+      toolsMeta: "read_file · docker_inspect  —  320 tok",
+      root: "Outbound SMTP connection to smtp.mailtrap.io:587 timed out inside a 5s socket window with no retry backoff.",
+      evidence: [
+        "node tcp socket timed out twice within 60s window",
+        "src/mail/transport.ts:28 hardcodes port 587 and connectionTimeout: 5000"
       ],
-      fix: "Check outbound firewall/sandbox DNS or retry with exponential backoff.",
+      code: [
+        ["26", "export const mailer = nodemailer.createTransport({", false],
+        ["27", "  host: process.env.SMTP_HOST,", false],
+        ["28", "  port: 587, connectionTimeout: 5000,", true],
+        ["29", "})", false]
+      ],
+      fix: "Verify outbound firewall/DNS inside the worker container and add exponential backoff retries for transient ETIMEDOUT failures.",
       verify: "docker compose exec worker nc -zv smtp.mailtrap.io 587",
+      rawError: `Error: Connection timeout (ETIMEDOUT)\n    at SMTPConnection._onTimeout (/app/node_modules/nodemailer/lib/smtp-connection/index.js:790:20)\n    at createTransport (/app/src/mail/transport.ts:28:18)\n    connecting to smtp.mailtrap.io:587 (cooldown active: 42s left)`,
+      followUp: {
+        en: ["Can retries run without blocking checkout?", "Yes — enqueue receipt emails in worker with max 3 attempts and exponential backoff."],
+        tr: ["Yeniden denemeler ödeme akışını bloklamadan çalışır mı?", "Evet — makbuz maillerini worker kuyruğuna alıp en fazla 3 deneme ve üstel backoff ile çalıştır."]
+      },
+      promptLines: [
+        "- **Service:** `worker` · **Severity:** `ERROR` · **Occurrences:** ×2 (cooldown)",
+        "- **Location:** `src/mail/transport.ts:28`",
+        "- **Error:** ETIMEDOUT connecting to smtp.mailtrap.io:587"
+      ],
       fullPrompt: `# Fix Docker Error (detected by vigil)\n- **Service:** \`worker\`\n- **Headline:** ETIMEDOUT connecting to smtp.mailtrap.io:587`,
       compactPrompt: `Fix worker ETIMEDOUT to smtp.mailtrap.io:587; verify DNS/firewall and add retry backoff.`
     }
   ];
+
+  const STREAM_LOGS = [
+    { svc: "api", kind: "div", text: "──── api started 10:02:09 ────" },
+    { svc: "api", kind: "info", text: "[api] 10:02:10 INFO  POST /api/v1/cart 200 11ms" },
+    { svc: "worker", kind: "info", text: "[worker] 10:02:11 INFO  job.email_receipt queued id=984" },
+    { svc: "api", kind: "info", text: "[api] 10:02:11 INFO  POST /api/v1/checkout 200 18ms" },
+    { svc: "api", kind: "info", text: "[api] 10:02:12 INFO  GET /api/v1/catalog 200 6ms" },
+    { svc: "postgres", kind: "warn", text: "[postgres] 10:02:13 WARN  connection pool at 85% (17/20)" },
+    { svc: "api", kind: "err", text: "[api] 10:02:14 ERROR TypeError: Cannot read properties of undefined" },
+    { svc: "api", kind: "err", text: "[api] 10:02:14     at calculateTotal (/app/src/orders.ts:42:34)" },
+    { svc: "postgres", kind: "fatal", text: "[postgres] 10:02:15 FATAL remaining connection slots reserved" },
+    { svc: "worker", kind: "err", text: "[worker] 10:02:16 ERROR ETIMEDOUT smtp.mailtrap.io:587" },
+    { svc: "api", kind: "info", text: "[api] 10:02:17 INFO  GET /healthz 200 1ms" }
+  ];
+
+  const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
   const KEYS = [
     { k: "y", lbl: "copy full", lblTr: "kopyala", en: ["Copy Full AI Fix Prompt", "Copies a redacted Markdown bundle with root cause, highlighted code snippet, git diff hint, context logs, and verification command.", "Cursor · Claude Code · Antigravity · Codex · OpenCode"], tr: ["Tam AI Fix Prompt Kopyala", "Kök neden, vurgulanan kod parçası, git diff ipucu, bağlam logları ve doğrulama komutunu içeren maskelenmiş Markdown paketini kopyalar.", "Cursor · Claude Code · Antigravity · Codex · OpenCode"] },
@@ -341,7 +424,13 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   let selectedId = "api";
   let previewOpen = false;
   let followUpOpen = false;
+  let helpOpen = false;
   let filterQuery = "";
+  let serviceFilter = "";
+  let focusedPane = "incidents";
+  let zoomed = false;
+  let spinnerIdx = 0;
+  let resolvedIds = new Set();
   let currentStep = 0;
 
   // ---------- i18n ----------
@@ -654,110 +743,499 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     copyText(installCmd.textContent, copyInstallBtn, copyInstallBtn.querySelector("span"));
   });
 
-  // ---------- Interactive Hero TUI ----------
+  // ---------- Interactive Hero v1.2.0 3-Pane Obsidian Minimal TUI ----------
+  const tuiWorkspace = document.getElementById("tuiWorkspace");
+  const tuiLeftCol = tuiWorkspace.querySelector(".tui-left");
+  const paneIncidents = document.getElementById("paneIncidents");
+  const paneStream = document.getElementById("paneStream");
+  const paneDiagnosis = document.getElementById("paneDiagnosis");
+  const tuiSplitV = document.getElementById("tuiSplitV");
+  const tuiSplitH = document.getElementById("tuiSplitH");
   const incContainer = document.getElementById("tuiIncidents");
   const incCount = document.getElementById("incCount");
+  const incSvcBadge = document.getElementById("incSvcBadge");
+  const streamEl = document.getElementById("tuiStream");
+  const streamState = document.getElementById("streamState");
+  const streamSvcBadge = document.getElementById("streamSvcBadge");
   const diagBody = document.getElementById("tuiDiagBody");
-  const diagTitle = document.getElementById("diagPanelTitle");
+  const diagHeader = document.getElementById("diagPanelHeader");
   const diagMeta = document.getElementById("diagPanelMeta");
+  const tuiPromptSection = document.getElementById("tuiPromptSection");
+  const tuiPromptPreview = document.getElementById("tuiPromptPreview");
+  const tuiPromptCopied = document.getElementById("tuiPromptCopied");
+  const tuiStatus = document.getElementById("tuiStatus");
   const tuiFlash = document.getElementById("tuiFlash");
+  const hdrErrCount = document.getElementById("hdrErrCount");
+  const hdrTokCount = document.getElementById("hdrTokCount");
   const tuiFilter = document.getElementById("tuiFilter");
   const btnPreview = document.getElementById("btnPreview");
   const btnFollowUp = document.getElementById("btnFollowUp");
+  const tuiFooterKeys = document.getElementById("tuiFooterKeys");
+  const SERVICE_ORDER = ["", "api", "postgres", "worker"];
   let flashTimer;
+  let flashCopied = false;
+  let streamPinnedBottom = true;
+  let streamProgrammaticScroll = false;
 
-  function flashTUI(msg) {
+  function flashTUI(msg, isCopied) {
     tuiFlash.textContent = msg;
     tuiFlash.classList.add("show");
+    flashCopied = Boolean(isCopied);
+    if (tuiPromptCopied) {
+      tuiPromptCopied.textContent = isCopied ? (lang === "tr" ? "✓ kopyalandı" : "✓ copied") : "";
+      tuiPromptCopied.classList.toggle("show", Boolean(isCopied));
+    }
     clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => tuiFlash.classList.remove("show"), 2000);
+    flashTimer = setTimeout(() => {
+      tuiFlash.classList.remove("show");
+      flashCopied = false;
+      if (tuiPromptCopied) tuiPromptCopied.classList.remove("show");
+    }, 2000);
+  }
+
+  function activeIncidents() {
+    return INCIDENTS.filter((i) => !resolvedIds.has(i.id));
   }
 
   function filteredIncidents() {
     const q = filterQuery.trim().toLowerCase();
-    if (!q) return INCIDENTS;
-    return INCIDENTS.filter((i) =>
-      i.svc.toLowerCase().includes(q) ||
-      i.headline.toLowerCase().includes(q) ||
-      i.loc.toLowerCase().includes(q)
-    );
+    return activeIncidents().filter((i) => {
+      if (serviceFilter && i.svc !== serviceFilter) return false;
+      if (!q) return true;
+      return i.svc.toLowerCase().includes(q) ||
+        i.headline.toLowerCase().includes(q) ||
+        i.loc.toLowerCase().includes(q);
+    });
+  }
+
+  function visibleStreamLogs() {
+    const q = filterQuery.trim().toLowerCase();
+    return STREAM_LOGS.filter((ln) => {
+      if (serviceFilter && ln.svc !== serviceFilter) return false;
+      if (q && ln.kind !== "div" && !ln.text.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }
+
+  function renderStream() {
+    const list = visibleStreamLogs();
+    streamSvcBadge.textContent = serviceFilter ? ` · [${serviceFilter}]` : "";
+    streamEl.innerHTML = list.map((ln) => {
+      if (ln.kind === "div") return `<div class="ln ln-div">${escapeHTML(ln.text)}</div>`;
+      if (ln.kind === "warn") return `<div class="ln ln-warn">${escapeHTML(ln.text)}</div>`;
+      if (ln.kind === "err") return `<div class="ln ln-err">${escapeHTML(ln.text)}</div>`;
+      if (ln.kind === "fatal") return `<div class="ln ln-fatal">${escapeHTML(ln.text)}</div>`;
+      const m = ln.text.match(/^(\[[^\]]+\])(.*)$/);
+      if (m) return `<div class="ln"><span class="ln-svc">${escapeHTML(m[1])}</span>${escapeHTML(m[2])}</div>`;
+      return `<div class="ln">${escapeHTML(ln.text)}</div>`;
+    }).join("") || `<div class="ln">${lang === "tr" ? "filtreyle eşleşen log yok" : "no log lines match filter"}</div>`;
+    if (streamPinnedBottom) {
+      streamProgrammaticScroll = true;
+      streamEl.scrollTop = streamEl.scrollHeight;
+      requestAnimationFrame(() => { streamProgrammaticScroll = false; });
+    }
+    updateStreamScrollState();
+  }
+
+  function updateStreamScrollState() {
+    const dist = Math.max(0, streamEl.scrollHeight - streamEl.clientHeight - streamEl.scrollTop);
+    if (!streamProgrammaticScroll) streamPinnedBottom = dist <= 8;
+    if (dist > 8 && !streamPinnedBottom) {
+      const approxLines = Math.max(1, Math.round(dist / 16));
+      streamState.textContent = lang === "tr" ? `duraklatıldı ↑${approxLines}` : `paused ↑${approxLines}`;
+      streamState.style.color = "#d97706";
+    } else {
+      streamState.textContent = lang === "tr" ? "canlı" : "live";
+      streamState.style.color = "";
+    }
+  }
+  streamEl.addEventListener("scroll", updateStreamScrollState, { passive: true });
+
+  function setFocusPane(pane) {
+    focusedPane = pane;
+    syncPaneChrome();
+  }
+
+  function syncPaneChrome() {
+    const map = { incidents: paneIncidents, stream: paneStream, diagnosis: paneDiagnosis };
+    Object.entries(map).forEach(([k, el]) => {
+      const isF = k === focusedPane;
+      el.classList.toggle("is-focused", isF);
+      const zb = el.querySelector(".tui-zoom-badge");
+      if (zb) zb.textContent = zoomed && isF ? (lang === "tr" ? "büyütüldü" : "zoomed") : "";
+    });
+    tuiWorkspace.classList.toggle("is-zoomed", zoomed);
+    tuiLeftCol.classList.toggle("all-hidden", zoomed && focusedPane === "diagnosis");
+  }
+
+  function toggleZoom(pane) {
+    if (pane) focusedPane = pane;
+    zoomed = !zoomed;
+    syncPaneChrome();
+  }
+
+  function renderFooterKeys() {
+    const d = I18N[lang];
+    let items;
+    if (helpOpen) {
+      items = [["H/esc", d["tui.kClose"]]];
+    } else if (previewOpen) {
+      items = [
+        ["y", d["tui.kCopyFull"]],
+        ["Y", d["tui.kCopyCompact"]],
+        ["p/esc", d["tui.kBack"]],
+        ["z", d["tui.kZoom"]]
+      ];
+    } else {
+      items = [
+        ["↑/↓", d["tui.kScroll"]],
+        ["tab", d["tui.kPane"]],
+        ["z", d["tui.kZoom"]],
+        ["y/Y", d["tui.kPrompt"]],
+        ["p", d["tui.actPreview"]],
+        ["?", d["tui.actAsk"]],
+        ["d", d["tui.kResolve"]],
+        ["s", d["tui.kSvc"]],
+        ["l", d["tui.kLogs"]],
+        ["H", d["tui.kHelp"]]
+      ];
+    }
+    tuiFooterKeys.innerHTML = items.map(([k, lbl]) =>
+      `<button type="button" data-tui-action="${escapeHTML(k)}"><span>${escapeHTML(k)}</span> ${escapeHTML(lbl)}</button>`
+    ).join("");
+    tuiFooterKeys.querySelectorAll("button").forEach((btn) => {
+      btn.addEventListener("click", () => handleTUIAction(btn.dataset.tuiAction));
+    });
+  }
+
+  function handleTUIAction(a) {
+    if (a === "↑/↓") {
+      const list = filteredIncidents();
+      if (!list.length) return;
+      const idx = list.findIndex((i) => i.id === selectedId);
+      selectedId = list[(idx + 1) % list.length].id;
+      previewOpen = false;
+      helpOpen = false;
+      renderCockpit();
+    } else if (a === "tab") {
+      const order = ["incidents", "stream", "diagnosis"];
+      setFocusPane(order[(order.indexOf(focusedPane) + 1) % order.length]);
+    } else if (a === "z") {
+      toggleZoom();
+    } else if (a === "y/Y" || a === "y") {
+      document.getElementById("btnCopyFull").click();
+    } else if (a === "Y") {
+      document.getElementById("btnCopyCompact").click();
+    } else if (a === "p" || a === "p/esc") {
+      btnPreview.click();
+    } else if (a === "?") {
+      btnFollowUp.click();
+    } else if (a === "d") {
+      resolveSelected();
+    } else if (a === "s") {
+      cycleServiceFilter();
+    } else if (a === "l") {
+      copyVisibleLogs();
+    } else if (a === "H" || a === "H/esc") {
+      helpOpen = !helpOpen;
+      previewOpen = false;
+      focusedPane = "diagnosis";
+      renderCockpit();
+    }
+  }
+
+  function resolveSelected() {
+    const list = filteredIncidents();
+    if (!list.length) return;
+    resolvedIds.add(selectedId);
+    const remaining = filteredIncidents();
+    selectedId = remaining.length ? remaining[0].id : "";
+    previewOpen = false;
+    flashTUI(lang === "tr" ? "✓ çözüldü olarak kaldırıldı" : "✓ resolved incident", false);
+    renderCockpit();
+  }
+
+  function restoreDemoIncidents() {
+    resolvedIds.clear();
+    INCIDENTS.forEach((inc) => { inc.state = inc.initialState; });
+    serviceFilter = "";
+    filterQuery = "";
+    tuiFilter.value = "";
+    selectedId = "api";
+    previewOpen = false;
+    helpOpen = false;
+    renderCockpit();
+  }
+
+  function cycleServiceFilter() {
+    const idx = SERVICE_ORDER.indexOf(serviceFilter);
+    serviceFilter = SERVICE_ORDER[(idx + 1) % SERVICE_ORDER.length];
+    flashTUI(serviceFilter ? `filter: [${serviceFilter}]` : (lang === "tr" ? "tüm servisler" : "all services"), false);
+    renderCockpit();
+  }
+
+  function copyVisibleLogs() {
+    const txt = visibleStreamLogs().map((l) => l.text).join("\n");
+    copyText(txt);
+    flashTUI(lang === "tr" ? "✓ akış logları kopyalandı" : "✓ copied stream logs", false);
+  }
+
+  function analyzeIncident(inc) {
+    if (!inc) return;
+    inc.state = "diagnosed";
+    flashTUI(lang === "tr" ? "✓ salt-okunur araçlarla analiz edildi" : "✓ analyzed with read-only tools", false);
+    renderCockpit();
+  }
+
+  function renderHelpView() {
+    const secs = lang === "tr" ? [
+      ["PROMPT & İNCELEME", [["y / Y", "tam / kısa AI Fix Prompt kopyala"], ["p", "kaydırılabilir prompt önizlemesi"], ["?", "seçili hataya ek soru sor"], ["a", "cooldown atla & şimdi analiz et"], ["l", "görünür akış loglarını kopyala"]]],
+      ["AYIKLAMA & FİLTRE", [["d", "seçili hatayı çözüldü olarak kaldır"], ["s", "servis filtresi (tümü → servis)"], ["/", "canlı metin filtresi (Esc temizler)"]]],
+      ["YERLEŞİM & MOUSE", [["Tab", "odaklı paneli değiştir"], ["Sürükle", "bölme çizgilerini boyutlandır (= sıfırla)"], ["z / Çift tık", "tek panel büyüt (Esc geri döner)"], ["H / Esc", "bu yardımı aç / kapat"]]]
+    ] : [
+      ["PROMPTS & INVESTIGATION", [["y / Y", "copy full / compact AI Fix Prompt"], ["p", "open scrollable prompt preview"], ["?", "ask inline follow-up question"], ["a", "force analyze (bypass cooldown)"], ["l", "copy visible stream logs (redacted)"]]],
+      ["TRIAGE & FILTERING", [["d", "resolve selected incident"], ["s", "cycle service filter (all → svc)"], ["/", "live text filter (Esc clears)"]]],
+      ["LAYOUT & MOUSE", [["Tab", "switch focused pane"], ["Drag border", "resize splitters (= resets)"], ["z / DblClick", "zoom single pane (Esc restores)"], ["H / Esc", "toggle this shortcut guide"]]]
+    ];
+    return secs.map(([title, rows]) => `
+      <div class="diag-help-sec">
+        <div class="diag-heading">${title}</div>
+        ${rows.map(([k, desc]) => `<div class="diag-help-row"><span class="hk">${escapeHTML(k)}</span><span class="hd">${escapeHTML(desc)}</span></div>`).join("")}
+      </div>
+    `).join("");
   }
 
   function renderCockpit() {
+    const allActive = activeIncidents();
     const list = filteredIncidents();
-    incCount.textContent = String(list.length);
+    const analyzingAny = allActive.some((i) => i.state === "analyzing");
+    const totalTok = allActive.filter((i) => i.state === "diagnosed").reduce((s, i) => s + i.tokens, 0);
+
+    hdrErrCount.textContent = String(allActive.length);
+    hdrTokCount.textContent = `${totalTok} tok`;
+    incCount.textContent = filterQuery || serviceFilter ? `${list.length}/${allActive.length}` : String(list.length);
+    incSvcBadge.textContent = serviceFilter ? ` · [${serviceFilter}]` : "";
+
+    if (analyzingAny && allActive.some((i) => i.id === selectedId && i.state === "analyzing")) {
+      tuiStatus.innerHTML = `<span class="diag-spinner" style="margin-right:0;">${SPINNER_FRAMES[spinnerIdx % SPINNER_FRAMES.length]}</span><span>${lang === "tr" ? "inceliyor" : "analyzing"}</span>`;
+    } else {
+      tuiStatus.innerHTML = `<span class="dot-emerald"></span><span>${I18N[lang]["tui.watching"]}</span>`;
+    }
+
     if (list.length > 0 && !list.some((i) => i.id === selectedId)) {
       selectedId = list[0].id;
     }
 
-    incContainer.innerHTML = list.map((inc) => `
-      <button type="button" class="inc-item ${inc.id === selectedId ? "active" : ""}" data-inc="${inc.id}">
-        <div class="inc-meta">
-          <span class="inc-meta-l">
-            <span class="sev-dot ${inc.dot}"></span>
-            <span class="inc-svc">${inc.svc}</span>
-            <span class="inc-sev">${inc.sev}</span>
-            <span>${inc.count}</span>
-            <span class="inc-sev">${inc.time}</span>
-            ${inc.stateText ? `<span class="${inc.stateClass}">${inc.stateText}</span>` : ""}
-          </span>
-          <span class="inc-spark">${inc.spark}</span>
-        </div>
-        <div class="inc-headline">${inc.headline}</div>
-        <div class="inc-loc">${inc.loc}</div>
-      </button>
-    `).join("") || `<div style="padding:18px 13px;color:#6b6b76;font-size:11px;">${
-      lang === "tr"
-        ? `"${escapeHTML(filterQuery)}" ile eşleşen hata yok`
-        : `No incidents match "${escapeHTML(filterQuery)}"`
-    }</div>`;
+    if (!allActive.length) {
+      incContainer.innerHTML = `
+        <div class="tui-empty-box">
+          <div><span class="ok">●</span> <span class="sec">${lang === "tr" ? "hata tespit edilmedi" : "no errors detected"}</span></div>
+          <div>${lang === "tr" ? "canlı akış 0 token ile izleniyor" : "watching live stream at 0 tokens"}</div>
+          <button type="button" class="tui-restore-btn" id="btnRestoreDemo">${I18N[lang]["tui.restore"]}</button>
+        </div>`;
+      const rb = document.getElementById("btnRestoreDemo");
+      if (rb) rb.addEventListener("click", restoreDemoIncidents);
+    } else if (!list.length) {
+      incContainer.innerHTML = `<div class="tui-empty-box">${lang === "tr"
+        ? `"${escapeHTML(filterQuery || serviceFilter)}" ile eşleşen hata yok`
+        : `no incidents match "${escapeHTML(filterQuery || serviceFilter)}"`}</div>`;
+    } else {
+      incContainer.innerHTML = list.map((inc) => {
+        let stateHTML = "";
+        if (inc.state === "analyzing") stateHTML = `<span class="inc-state-amber">· analyzing</span>`;
+        else if (inc.state === "cooldown") stateHTML = `<span class="inc-state-dim">· cooldown</span>`;
+        return `
+        <button type="button" class="inc-item ${inc.id === selectedId ? "active" : ""}" data-inc="${inc.id}">
+          <div class="inc-meta">
+            <span class="inc-meta-l">
+              <span class="sev-dot ${inc.dot}"></span>
+              <span class="inc-svc">${inc.svc}</span>
+              <span class="inc-sev">${inc.sev}</span>
+              <span>${inc.count}</span>
+              <span class="inc-time">${inc.time}</span>
+              ${stateHTML}
+            </span>
+            <span class="inc-spark ${inc.sparkSpike ? "spike" : "calm"}">${inc.spark}</span>
+          </div>
+          <div class="inc-headline">${escapeHTML(inc.headline)}</div>
+          <div class="inc-loc">${escapeHTML(inc.loc)}</div>
+        </button>`;
+      }).join("");
+    }
 
     incContainer.querySelectorAll(".inc-item").forEach((el) => {
       el.addEventListener("click", () => {
         selectedId = el.dataset.inc;
         previewOpen = false;
+        helpOpen = false;
         renderCockpit();
       });
     });
 
-    const cur = INCIDENTS.find((i) => i.id === selectedId) || INCIDENTS[0];
+    renderStream();
+    syncPaneChrome();
+    renderFooterKeys();
+
     btnPreview.classList.toggle("active", previewOpen);
     btnFollowUp.classList.toggle("active", followUpOpen);
 
+    if (helpOpen) {
+      diagHeader.innerHTML = lang === "tr" ? "KISAYOLLAR &amp; MOUSE" : "SHORTCUTS &amp; MOUSE";
+      diagMeta.textContent = "H / Esc";
+      tuiPromptSection.style.display = "none";
+      diagBody.innerHTML = renderHelpView();
+      return;
+    }
+
+    const cur = list.find((i) => i.id === selectedId) || allActive[0];
+    if (!cur) {
+      diagHeader.textContent = lang === "tr" ? "TEŞHİS" : "DIAGNOSIS";
+      diagMeta.textContent = "";
+      tuiPromptSection.style.display = "none";
+      diagBody.innerHTML = `
+        <div class="tui-empty-box">
+          <div class="sec" style="margin-bottom:10px;">${lang === "tr" ? "Bir hata, çökme veya OOM olayı bekleniyor." : "Waiting for an error, crash, or OOM event."}</div>
+          <div>01 &nbsp;assemble stacktrace &amp; deduplicate spam</div>
+          <div>02 &nbsp;inspect source code, git diff &amp; sibling logs</div>
+          <div>03 &nbsp;prepare copy-ready [y] AI Fix Prompt</div>
+          <div>04 &nbsp;send quiet desktop toast notification</div>
+        </div>`;
+      return;
+    }
+
     if (previewOpen) {
-      diagTitle.textContent = lang === "tr" ? "TAM AI FIX PROMPT" : "FULL AI FIX PROMPT";
+      diagHeader.textContent = lang === "tr" ? "TAM AI FIX PROMPT" : "FULL AI FIX PROMPT";
       diagMeta.textContent = lang === "tr" ? "maskelendi · markdown" : "redacted · markdown";
+      tuiPromptSection.style.display = "";
+      tuiPromptPreview.innerHTML = cur.promptLines.map((l) => `<div>${escapeHTML(l)}</div>`).join("");
       diagBody.innerHTML = `<pre class="diag-pre">${escapeHTML(cur.fullPrompt)}</pre>`;
       return;
     }
 
-    diagTitle.textContent = lang === "tr" ? "TEŞHİS" : "DIAGNOSIS";
-    diagMeta.textContent = cur.meta;
+    const titleBase = lang === "tr" ? "TEŞHİS" : "DIAGNOSIS";
+    diagHeader.innerHTML = `${titleBase} <span class="tui-dim">·</span> <span>${escapeHTML(cur.headerLoc)}</span> <span class="tui-dim">·</span> <span class="sev-dot ${cur.dot}" style="vertical-align:middle;"></span> <span class="tui-dim" style="font-weight:400;">${escapeHTML(cur.sev)}</span>`;
+    diagMeta.textContent = zoomed && focusedPane === "diagnosis" ? (lang === "tr" ? "büyütüldü" : "zoomed") : "";
+    tuiPromptSection.style.display = "";
+    tuiPromptPreview.innerHTML = cur.promptLines.map((l) => `<div>${escapeHTML(l)}</div>`).join("");
+
+    if (cur.state === "analyzing") {
+      diagBody.innerHTML = `
+        <div class="diag-analyzing"><span class="diag-spinner" id="diagLiveSpinner">${SPINNER_FRAMES[spinnerIdx % SPINNER_FRAMES.length]}</span>${lang === "tr" ? "salt-okunur araçlarla inceleniyor..." : "investigating with read-only tools..."}</div>
+        <div class="diag-paused-note">read_file · search_code · git_diff · docker_logs</div>
+        <div class="diag-heading" style="margin-top:14px;">${lang === "tr" ? "HAM HATA" : "RAW ERROR"}</div>
+        <pre class="diag-raw">${escapeHTML(cur.rawError)}</pre>
+        <button type="button" class="diag-paused-btn" id="btnForceAnalyze">${lang === "tr" ? "şimdi teşhis sonucunu göster (a)" : "show completed diagnosis now (a)"}</button>
+      `;
+      const fa = document.getElementById("btnForceAnalyze");
+      if (fa) fa.addEventListener("click", () => analyzeIncident(cur));
+      return;
+    }
+
+    if (cur.state === "cooldown") {
+      diagBody.innerHTML = `
+        <div class="diag-paused-note">● ${lang === "tr" ? "otomatik analiz duraklatıldı · cooldown aktif (42s)" : "automatic analysis paused · cooldown active (42s)"}</div>
+        <button type="button" class="diag-paused-btn" id="btnForceAnalyze">${lang === "tr" ? "şimdi incelemek için a tuşuna bas" : "press a to investigate now"}</button>
+        <div class="diag-heading" style="margin-top:14px;">${lang === "tr" ? "HAM HATA" : "RAW ERROR"}</div>
+        <pre class="diag-raw">${escapeHTML(cur.rawError)}</pre>
+      `;
+      const fa = document.getElementById("btnForceAnalyze");
+      if (fa) fa.addEventListener("click", () => analyzeIncident(cur));
+      return;
+    }
+
     const codeRows = cur.code.map(([g, line, hit]) =>
-      `<div class="cl ${hit ? "hit" : ""}"><span class="gutter">${g}</span><span>${escapeHTML(line)}</span></div>`
+      `<div class="cl ${hit ? "hit" : ""}"><span class="lnum">${g}</span><span>${escapeHTML(line)}</span></div>`
     ).join("");
+    const evRows = (cur.evidence || []).map((ev) =>
+      `<div class="diag-evidence"><span class="dash">–</span>${escapeHTML(ev)}</div>`
+    ).join("");
+    const fuPair = cur.followUp ? cur.followUp[lang] : ["", ""];
     const fu = followUpOpen ? `
       <div class="tui-followup">
         <div class="diag-heading" style="margin-top:0;">${lang === "tr" ? "EK SORU" : "FOLLOW-UP"}</div>
-        <div class="qa"><strong>${lang === "tr" ? "sen" : "you"}</strong>${lang === "tr" ? "Bu misafir sepetini de etkiler mi?" : "Could this hit guest checkout?"}</div>
-        <div class="qa"><strong>vigil</strong>${lang === "tr" ? "Evet — orders.ts:42 satırındaki optional chaining hem misafir hem promosyonsuz sepetleri korur." : "Yes — optional chaining at orders.ts:42 fixes both guest and promo-less carts."}</div>
+        <div class="qa"><strong>${lang === "tr" ? "sen" : "you"}</strong>${escapeHTML(fuPair[0])}</div>
+        <div class="qa"><strong class="v">vigil</strong>${escapeHTML(fuPair[1])}</div>
       </div>` : "";
     diagBody.innerHTML = `
-      <div class="diag-heading">${lang === "tr" ? "ÖZET" : "SUMMARY"}</div>
-      <div class="diag-summary">${escapeHTML(cur.summary)}</div>
+      <div class="diag-tools-meta">${escapeHTML(cur.toolsMeta)}</div>
+      <div class="diag-heading">${lang === "tr" ? "KOD" : "CODE"}</div>
+      <div class="diag-code-plain">${codeRows}</div>
       <div class="diag-heading">${lang === "tr" ? "KÖK NEDEN" : "ROOT CAUSE"}</div>
-      <div class="diag-text">${escapeHTML(cur.root)}</div>
-      <div class="diag-heading">${lang === "tr" ? "KOD BAĞLAMI" : "CODE CONTEXT"}</div>
-      <div class="diag-code">${codeRows}</div>
+      <div class="diag-root-strong">${escapeHTML(cur.root)}</div>
+      ${evRows ? `<div class="diag-heading">${lang === "tr" ? "KANITLAR" : "EVIDENCE"}</div>${evRows}` : ""}
       <div class="diag-heading">${lang === "tr" ? "ÖNERİLEN ÇÖZÜM" : "SUGGESTED FIX"}</div>
-      <div class="diag-text">${escapeHTML(cur.fix)}</div>
+      <div class="diag-fix">${escapeHTML(cur.fix)}</div>
+      ${cur.verify ? `<div class="diag-heading">${lang === "tr" ? "DOĞRULA" : "VERIFY"}</div><div class="diag-verify">$ ${escapeHTML(cur.verify)}</div>` : ""}
       ${fu}
     `;
   }
 
   function escapeHTML(s) {
-    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   }
+
+  // Click pane to focus; double-click pane header to zoom
+  [[paneIncidents, "incidents"], [paneStream, "stream"], [paneDiagnosis, "diagnosis"]].forEach(([el, name]) => {
+    el.addEventListener("pointerdown", () => {
+      if (focusedPane !== name) setFocusPane(name);
+    });
+    const head = el.querySelector(".tui-pane-head");
+    if (head) {
+      head.addEventListener("dblclick", (e) => {
+        if (e.target && e.target.tagName === "INPUT") return;
+        toggleZoom(name);
+      });
+    }
+  });
+
+  // Draggable vertical & horizontal splitters
+  function attachSplitter(handle, mode) {
+    handle.addEventListener("dblclick", () => {
+      tuiWorkspace.style.removeProperty("--tui-left");
+      tuiWorkspace.style.removeProperty("--tui-inc");
+    });
+    handle.addEventListener("pointerdown", (e) => {
+      if (zoomed || window.innerWidth <= 1024) return;
+      e.preventDefault();
+      handle.setPointerCapture(e.pointerId);
+      const cls = mode === "v" ? "dragging-v" : "dragging-h";
+      tuiWorkspace.classList.add(cls);
+      const onMove = (ev) => {
+        if (mode === "v") {
+          const r = tuiWorkspace.getBoundingClientRect();
+          const pct = Math.min(64, Math.max(24, ((ev.clientX - r.left) / r.width) * 100));
+          tuiWorkspace.style.setProperty("--tui-left", `${pct.toFixed(1)}%`);
+        } else {
+          const r = tuiLeftCol.getBoundingClientRect();
+          const pct = Math.min(78, Math.max(30, ((ev.clientY - r.top) / r.height) * 100));
+          tuiWorkspace.style.setProperty("--tui-inc", `${pct.toFixed(1)}%`);
+        }
+      };
+      const onUp = () => {
+        tuiWorkspace.classList.remove(cls);
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", onUp);
+        handle.removeEventListener("pointercancel", onUp);
+      };
+      handle.addEventListener("pointermove", onMove);
+      handle.addEventListener("pointerup", onUp);
+      handle.addEventListener("pointercancel", onUp);
+    });
+  }
+  attachSplitter(tuiSplitV, "v");
+  attachSplitter(tuiSplitH, "h");
+
+  // Live Braille spinner tick when analyzing incident is visible
+  setInterval(() => {
+    if (prefersReduced()) return;
+    if (!activeIncidents().some((i) => i.id === selectedId && i.state === "analyzing")) return;
+    spinnerIdx = (spinnerIdx + 1) % SPINNER_FRAMES.length;
+    const f = SPINNER_FRAMES[spinnerIdx];
+    const sp = document.getElementById("diagLiveSpinner");
+    if (sp) sp.textContent = f;
+    const hdrSp = tuiStatus.querySelector(".diag-spinner");
+    if (hdrSp) hdrSp.textContent = f;
+  }, 110);
 
   tuiFilter.addEventListener("input", () => {
     filterQuery = tuiFilter.value;
@@ -772,46 +1250,29 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     }
   });
   document.getElementById("btnCopyFull").addEventListener("click", () => {
-    const cur = INCIDENTS.find((i) => i.id === selectedId) || INCIDENTS[0];
+    const cur = INCIDENTS.find((i) => i.id === selectedId) || activeIncidents()[0];
+    if (!cur) return;
     copyText(cur.fullPrompt);
-    flashTUI(lang === "tr" ? "✓ tam prompt panoya kopyalandı" : "✓ copied full prompt");
+    flashTUI(lang === "tr" ? "✓ tam prompt panoya kopyalandı" : "✓ copied full prompt", true);
   });
   document.getElementById("btnCopyCompact").addEventListener("click", () => {
-    const cur = INCIDENTS.find((i) => i.id === selectedId) || INCIDENTS[0];
+    const cur = INCIDENTS.find((i) => i.id === selectedId) || activeIncidents()[0];
+    if (!cur) return;
     copyText(cur.compactPrompt);
-    flashTUI(lang === "tr" ? "✓ kısa prompt kopyalandı" : "✓ copied compact prompt");
+    flashTUI(lang === "tr" ? "✓ kısa prompt kopyalandı" : "✓ copied compact prompt", true);
   });
   btnPreview.addEventListener("click", () => {
+    helpOpen = false;
     previewOpen = !previewOpen;
+    focusedPane = "diagnosis";
     renderCockpit();
   });
   btnFollowUp.addEventListener("click", () => {
+    helpOpen = false;
     followUpOpen = !followUpOpen;
     previewOpen = false;
+    focusedPane = "diagnosis";
     renderCockpit();
-  });
-  document.querySelectorAll("[data-tui-action]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const a = btn.dataset.tuiAction;
-      if (a === "next") {
-        const list = filteredIncidents();
-        if (!list.length) return;
-        const idx = list.findIndex((i) => i.id === selectedId);
-        selectedId = list[(idx + 1) % list.length].id;
-        previewOpen = false;
-        renderCockpit();
-      } else if (a === "copy") {
-        document.getElementById("btnCopyFull").click();
-      } else if (a === "compact") {
-        document.getElementById("btnCopyCompact").click();
-      } else if (a === "preview") {
-        btnPreview.click();
-      } else if (a === "followup") {
-        btnFollowUp.click();
-      } else if (a === "filter") {
-        tuiFilter.focus();
-      }
-    });
   });
   renderCockpit();
 
@@ -1227,6 +1688,35 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     const cockpitInView = r && r.top < window.innerHeight * 0.8 && r.bottom > 120;
     if (cockpitInView) {
       const list = filteredIncidents();
+      if (e.key === "Escape") {
+        if (helpOpen) { helpOpen = false; renderCockpit(); return; }
+        if (previewOpen) { previewOpen = false; renderCockpit(); return; }
+        if (zoomed) { zoomed = false; syncPaneChrome(); return; }
+        if (serviceFilter) { serviceFilter = ""; renderCockpit(); return; }
+      }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const order = ["incidents", "stream", "diagnosis"];
+        const dir = e.shiftKey ? -1 : 1;
+        setFocusPane(order[(order.indexOf(focusedPane) + dir + order.length) % order.length]);
+        return;
+      }
+      if ((e.key === "j" || e.key === "ArrowDown") && list.length && focusedPane === "incidents") {
+        e.preventDefault();
+        const idx = list.findIndex((i) => i.id === selectedId);
+        selectedId = list[(idx + 1) % list.length].id;
+        previewOpen = false;
+        renderCockpit();
+        return;
+      }
+      if ((e.key === "k" || e.key === "ArrowUp") && list.length && focusedPane === "incidents") {
+        e.preventDefault();
+        const idx = list.findIndex((i) => i.id === selectedId);
+        selectedId = list[(idx - 1 + list.length) % list.length].id;
+        previewOpen = false;
+        renderCockpit();
+        return;
+      }
       if (e.key === "j" && list.length) {
         const idx = list.findIndex((i) => i.id === selectedId);
         selectedId = list[(idx + 1) % list.length].id;
@@ -1260,6 +1750,41 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       }
       if (e.key === "?") {
         btnFollowUp.click();
+        return;
+      }
+      if (e.key === "z") {
+        toggleZoom();
+        return;
+      }
+      if (e.key === "H") {
+        helpOpen = !helpOpen;
+        previewOpen = false;
+        focusedPane = "diagnosis";
+        renderCockpit();
+        return;
+      }
+      if (e.key === "s") {
+        cycleServiceFilter();
+        return;
+      }
+      if (e.key === "d") {
+        resolveSelected();
+        return;
+      }
+      if (e.key === "l") {
+        copyVisibleLogs();
+        return;
+      }
+      if (e.key === "a") {
+        const cur = list.find((i) => i.id === selectedId);
+        if (cur && cur.state !== "diagnosed") {
+          analyzeIncident(cur);
+          return;
+        }
+      }
+      if (e.key === "=" || e.key === "0") {
+        tuiWorkspace.style.removeProperty("--tui-left");
+        tuiWorkspace.style.removeProperty("--tui-inc");
         return;
       }
     }

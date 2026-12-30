@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=1.2.1" />
+  <link rel="stylesheet" href="styles.css?v=1.2.2" />
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
@@ -111,76 +111,83 @@
         </div>
       </div>
 
-      <!-- Interactive 2-panel Obsidian TUI Cockpit -->
+      <!-- Interactive 3-pane Obsidian Minimal v1.2.0 TUI Cockpit -->
       <div class="cockpit-wrap reveal in">
         <div class="cockpit-frame" id="heroCockpit">
           <div class="tui-header">
             <div class="tui-header-left">
-              <strong>vigil</strong>
+              <strong class="tui-brand">◈ vigil</strong>
               <span class="tui-slash">/</span>
               <span>shop-api</span>
-              <span class="tui-status"><span class="dot-emerald"></span><span data-i18n="tui.watching">watching</span></span>
-              <span class="tui-flash" id="tuiFlash">✓ copied full prompt</span>
+              <span class="tui-status" id="tuiStatus"><span class="dot-emerald"></span><span data-i18n="tui.watching">watching</span></span>
+              <span class="tui-flash" id="tuiFlash"></span>
             </div>
             <div class="tui-header-right">
-              <span>cpu 18.3%</span>
-              <span>mem 62%</span>
-              <span>· 1842 lines ·</span>
-              <span><strong>3</strong> errs</span>
-              <span>· 685 tok</span>
+              <span>3/3 up</span>
+              <span class="tui-sep">·</span>
+              <span>cpu 18.3% &nbsp;mem 62%</span>
+              <span class="tui-sep">·</span>
+              <span>1842 lines</span>
+              <span class="tui-sep">·</span>
+              <span><strong id="hdrErrCount">3</strong> errs</span>
+              <span class="tui-sep">·</span>
+              <span id="hdrTokCount">685 tok</span>
+              <span class="tui-sep">·</span>
+              <span class="tui-model">gemini-flash-lite-latest</span>
             </div>
           </div>
 
-          <div class="tui-grid">
+          <div class="tui-grid" id="tuiWorkspace">
             <div class="tui-left">
-              <div class="tui-panel-label">
-                <span><span data-i18n="tui.incidents">INCIDENTS</span> &nbsp;<span id="incCount">3</span></span>
-                <input type="text" class="tui-filter-input" id="tuiFilter" placeholder="/ filter..." data-i18n-placeholder="tui.filterPh" aria-label="Filter incidents" />
+              <div class="tui-pane is-focused" data-pane="incidents" id="paneIncidents">
+                <div class="tui-pane-head" title="Double-click to zoom">
+                  <span class="tui-pane-title" id="incPaneTitle">
+                    <span data-i18n="tui.incidents">INCIDENTS</span>
+                    <span class="tui-dim" id="incCount">3</span><span class="tui-svc-badge" id="incSvcBadge"></span><span class="tui-zoom-badge"></span>
+                  </span>
+                  <input type="text" class="tui-filter-input" id="tuiFilter" placeholder="/ filter..." data-i18n-placeholder="tui.filterPh" aria-label="Filter incidents" />
+                </div>
+                <div class="tui-incidents" id="tuiIncidents"></div>
               </div>
-              <div class="tui-incidents" id="tuiIncidents"></div>
 
-              <div class="tui-stream">
-                <div class="tui-panel-label">
-                  <span data-i18n="tui.stream">STREAM  live</span>
-                  <span>ring 500</span>
+              <div class="tui-split-h" id="tuiSplitH" role="separator" aria-orientation="horizontal" title="Drag to resize · Double-click to reset"></div>
+
+              <div class="tui-pane" data-pane="stream" id="paneStream">
+                <div class="tui-pane-head" title="Double-click to zoom">
+                  <span class="tui-pane-title">
+                    <span data-i18n="tui.streamTitle">STREAM</span>
+                    <span class="tui-dim" id="streamState">live</span><span class="tui-svc-badge" id="streamSvcBadge"></span><span class="tui-zoom-badge"></span>
+                  </span>
                 </div>
-                <div class="tui-stream-lines" id="tuiStream">
-                  <div class="ln">[api] 10:02:11 INFO POST /api/v1/checkout 200 18ms</div>
-                  <div class="ln">[worker] 10:02:12 INFO job.email_receipt completed id=984</div>
-                  <div class="ln ln-warn">[postgres] 10:02:13 WARN connection pool at 85% (17/20)</div>
-                  <div class="ln ln-err">[api] 10:02:14 ERROR TypeError: reading 'discount'</div>
-                  <div class="ln ln-err">[api] 10:02:14 &nbsp;&nbsp;&nbsp;&nbsp;at calculateTotal (/app/src/orders.ts:42:34)</div>
-                </div>
+                <div class="tui-stream-lines" id="tuiStream"></div>
               </div>
             </div>
 
-            <div class="tui-right">
-              <div class="tui-panel-label">
-                <span id="diagPanelTitle">DIAGNOSIS</span>
-                <span id="diagPanelMeta">3 tools · 685 tok</span>
+            <div class="tui-split-v" id="tuiSplitV" role="separator" aria-orientation="vertical" title="Drag to resize · Double-click to reset"></div>
+
+            <div class="tui-pane" data-pane="diagnosis" id="paneDiagnosis">
+              <div class="tui-pane-head" title="Double-click to zoom">
+                <span class="tui-pane-title" id="diagPanelHeader">DIAGNOSIS</span>
+                <span class="tui-dim" id="diagPanelMeta"></span>
               </div>
               <div class="tui-diag-body" id="tuiDiagBody"></div>
-              <div class="tui-prompt-bar">
-                <span class="tag">AI FIX PROMPT</span>
-                <div class="tui-prompt-actions">
-                  <button type="button" class="tui-act-btn primary" id="btnCopyFull" data-i18n="tui.btnFull">[y] copy full</button>
-                  <button type="button" class="tui-act-btn" id="btnCopyCompact" data-i18n="tui.btnCompact">[Y] compact</button>
-                  <button type="button" class="tui-act-btn" id="btnPreview" data-i18n="tui.btnPreview">[p] preview</button>
-                  <button type="button" class="tui-act-btn" id="btnFollowUp" data-i18n="tui.btnFollowUp">[?] follow-up</button>
+              <div class="tui-prompt-section" id="tuiPromptSection">
+                <div class="tui-prompt-head">
+                  <span class="tag">AI FIX PROMPT</span>
+                  <span class="tui-sep">·</span>
+                  <button type="button" class="tui-inline-act" id="btnCopyFull"><b>y</b> <span data-i18n="tui.actFull">full</span></button>
+                  <button type="button" class="tui-inline-act" id="btnCopyCompact"><b>Y</b> <span data-i18n="tui.actCompact">compact</span></button>
+                  <button type="button" class="tui-inline-act" id="btnPreview"><b>p</b> <span data-i18n="tui.actPreview">preview</span></button>
+                  <button type="button" class="tui-inline-act" id="btnFollowUp"><b>?</b> <span data-i18n="tui.actAsk">ask</span></button>
+                  <span class="tui-prompt-copied" id="tuiPromptCopied"></span>
                 </div>
+                <div class="tui-prompt-preview" id="tuiPromptPreview"></div>
               </div>
             </div>
           </div>
 
           <div class="tui-footer">
-            <div class="tui-keys">
-              <button type="button" data-tui-action="next"><span>j/k</span> <b style="font-weight:400;" data-i18n="tui.kSelect">select</b></button>
-              <button type="button" data-tui-action="copy"><span>y</span> <b style="font-weight:400;" data-i18n="tui.kCopy">copy full</b></button>
-              <button type="button" data-tui-action="compact"><span>Y</span> <b style="font-weight:400;" data-i18n="tui.kCompact">compact</b></button>
-              <button type="button" data-tui-action="preview"><span>p</span> <b style="font-weight:400;" data-i18n="tui.kPreview">preview</b></button>
-              <button type="button" data-tui-action="followup"><span>?</span> <b style="font-weight:400;" data-i18n="tui.kFollow">follow-up</b></button>
-              <button type="button" data-tui-action="filter"><span>/</span> <b style="font-weight:400;" data-i18n="tui.kFilter">filter</b></button>
-            </div>
+            <div class="tui-keys" id="tuiFooterKeys"></div>
             <span data-i18n="tui.readOnly">read-only AI tools · secret redaction active</span>
           </div>
         </div>
@@ -601,6 +608,6 @@ vigil</div>
     </div>
   </footer>
 
-  <script src="app.js?v=1.2.1"></script>
+  <script src="app.js?v=1.2.2"></script>
 </body>
 </html>
