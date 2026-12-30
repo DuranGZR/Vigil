@@ -225,7 +225,7 @@
           <article class="chapter" data-step="2">
             <div class="chapter-index" data-i18n="ch3.idx">03 / 04 — INVESTIGATE</div>
             <h3 data-i18n-html="ch3.title">A detective that <em>cannot break code.</em></h3>
-            <p data-i18n="ch3.body">5 read-only tools inspect source files, git diff, and sibling logs.</p>
+            <p data-i18n="ch3.body">5 read-only tools inspect code, git diff, sibling logs, and container state.</p>
           </article>
 
           <article class="chapter" data-step="3">
@@ -445,7 +445,7 @@
           <div class="bp-cell-top">
             <div class="bp-idx" data-i18n="bp2.idx">02 · PRIVACY</div>
             <h4 data-i18n="bp2.title">Security by Default</h4>
-            <p data-i18n="bp2.body">Scrubs secrets; blocks .env, keys, and symlinks.</p>
+            <p data-i18n="bp2.body">Scrubs secrets, blocks .env &amp; symlinks; --read-only mode.</p>
           </div>
           <div class="bp-artifact">
             <div id="redactSample">Authorization: Bearer <span class="redact-badge">[REDACTED]</span></div>
@@ -538,6 +538,7 @@ GEMINI_API_KEY=AIza...</div>
           </div>
           <h4 data-i18n="qs1.title">Install Binary</h4>
           <div class="qs-code" id="qsCode1">go install github.com/DuranGZR/Vigil/cmd/vigil@latest</div>
+          <div class="qs-note" data-i18n-html="qs1.note">No Go installed? Grab the prebuilt archive on <a href="https://github.com/DuranGZR/Vigil/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>.</div>
         </div>
         <div class="qs-step">
           <div class="qs-head">
@@ -558,6 +559,7 @@ VIGIL_MODEL=gemini-2.5-flash</div>
           <h4 data-i18n="qs3.title">Attach &amp; Watch</h4>
           <div class="qs-code" id="qsCode3">cd my-docker-project
 vigil</div>
+          <div class="qs-note" data-i18n="qs3.note">Uses current folder for code &amp; git_diff · or pass --src &lt;path&gt; from anywhere.</div>
         </div>
       </div>
 

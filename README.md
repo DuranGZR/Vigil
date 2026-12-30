@@ -185,6 +185,8 @@ cd Vigil
 go build -o bin/vigil.exe ./cmd/vigil   # or: make build
 ```
 
+Don't have Go installed? Download the pre-built Windows binary (`vigil_vX.Y.Z_windows_amd64.zip` + `checksums.txt`) from [GitHub Releases](https://github.com/DuranGZR/Vigil/releases/latest).
+
 ### 2. Set your key once
 
 `vigil` reads environment variables in order without overwriting existing values: **process env** → **`.env`** → **`%APPDATA%\vigil\.env`** (Windows) or **`~/.vigil/.env`**.
@@ -215,6 +217,69 @@ vigil list                   # List running Compose groups and standalone contai
 vigil history --src .        # List recent saved reports from .vigil/history/
 vigil version                # Print version and active non-secret config
 ```
+
+#### How source context (`--src`) works
+
+- **Inside your project folder (`cd my-app && vigil`):** `vigil` automatically uses the current directory as the project root — enabling `read_file`, `search_code`, `git_diff`, `.vigilignore`, and `.vigil/history/`.
+- **From any other directory (`vigil --src /path/to/my-app`):** works identically without `cd`-ing into the project.
+- **Without matching source files:** Docker log streaming, deduplication, `docker_logs`, `docker_inspect`, CPU/RAM/OOM alerts, and notifications still work — diagnosis relies on container logs and state only.
+
+<details>
+<summary><strong>CLI flags, environment variables &amp; <code>.vigilignore</code> syntax</strong></summary>
+
+#### CLI Flags
+
+| Flag | Default | Description |
+|---|---|---|
+| `--src <path>` | current dir | Host project root for `read_file`, `search_code`, `git_diff`, `.vigilignore`, and `.vigil/history/` |
+| `-c, --container <name>` | picker | Attach directly to a container or Compose project name |
+| `--model <name>` | `gemini-2.5-flash` | Override LLM model (e.g. `gemini-2.5-flash`, `qwen2.5-coder:3b`) |
+| `--base-url <url>` | Gemini endpoint | Override OpenAI-compatible LLM base URL |
+| `--read-only` | `false` | Strict mode: disable `[R]` container restarts and all local disk writes |
+| `--no-toast` | `false` | Disable native desktop toast notifications |
+| `--bell` | `false` | Enable terminal bell on new errors |
+| `--no-history` | `false` | Disable saving Markdown reports under `.vigil/history/` |
+
+#### Environment Variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `VIGIL_API_KEY` | unset | LLM API key (falls back to `GEMINI_API_KEY` if unset) |
+| `VIGIL_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` | OpenAI-compatible endpoint (`http://localhost:11434/v1` for local Ollama) |
+| `VIGIL_MODEL` | `gemini-2.5-flash` | Model name sent to the provider |
+| `VIGIL_COOLDOWN_SEC` | `60` | Per-signature deduplication cooldown in seconds |
+| `VIGIL_MAX_ANALYSES_PER_MIN` | `5` | Circuit breaker capping LLM diagnosis calls per minute |
+| `VIGIL_RING_BUFFER_SIZE` | `500` | Number of recent log lines kept in memory |
+| `VIGIL_TOAST_ENABLED` | `true` | Enable native desktop toast notifications |
+| `VIGIL_BELL_ENABLED` | `false` | Enable terminal bell on new errors |
+| `VIGIL_HISTORY_ENABLED` | `true` | Save redacted Markdown diagnosis reports under `.vigil/history/` |
+| `VIGIL_LOG_LEVEL` | `info` | Structured log level (`debug`, `info`, `warn`, `error`) |
+
+#### `.vigilignore` Rules
+
+One rule per line in `<project>/.vigilignore` (`#` lines are comments):
+
+```text
+sig:9f4a21c8b7e103d2     # Exact error signature hash (added automatically by [i])
+re:ECONNRESET.*health    # Case-insensitive regex matched against error headline
+deprecated warning       # Case-insensitive substring matched against headline or raw block
+```
+
+</details>
+
+<details>
+<summary><strong>FAQ: Code vs. infra errors, safety &amp; offline mode</strong></summary>
+
+- **What if the crash isn't in my source code (Postgres, Redis, OOM, network, missing env)?**
+  The agent inspects sibling `docker_logs` and `docker_inspect` (exit codes, `OOMKilled`, env keys, CPU/RAM/PIDs) alongside 90% / 95% OOM early alerts — no stack trace or host source match is required.
+- **Does `vigil` edit my code or restart containers automatically?**
+  No. The AI only receives 5 strictly read-only tools (`read_file`, `search_code`, `git_diff`, `docker_logs`, `docker_inspect`). `[R]` container restarts require explicit human `y/n` confirmation, and `--read-only` disables restarts and all local disk writes.
+- **Do I need a separate API key per project?**
+  No. Save your key once in `%APPDATA%\vigil\.env` (Windows) or `~/.vigil/.env` (macOS/Linux) and it works from every project folder.
+- **Can I run completely offline with zero external data egress?**
+  Yes. Set `VIGIL_BASE_URL=http://localhost:11434/v1` and `VIGIL_MODEL=qwen2.5-coder:3b` to run against local Ollama with no API key required.
+
+</details>
 
 ---
 
