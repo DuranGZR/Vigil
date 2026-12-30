@@ -24,6 +24,7 @@ const (
 )
 
 var skippedDirs = map[string]struct{}{
+	".vigil":       {},
 	".git":         {},
 	"node_modules": {},
 	"vendor":       {},
@@ -122,7 +123,7 @@ func ReadSnippet(pol *redact.Policy, mounts []docker.Mount, path string, centerL
 	return readFileRange(pol, mounts, path, start, end)
 }
 
-func resolveAllowedPath(pol *redact.Policy, mounts []docker.Mount, input string) (string, error) {
+func ResolveAllowedPath(pol *redact.Policy, mounts []docker.Mount, input string) (string, error) {
 	trimmed := strings.TrimSpace(input)
 	if trimmed == "" {
 		return "", fmt.Errorf("path must not be empty")
@@ -148,7 +149,7 @@ func resolveAllowedPath(pol *redact.Policy, mounts []docker.Mount, input string)
 }
 
 func readFileRange(pol *redact.Policy, mounts []docker.Mount, target string, startLine, endLine int) (string, error) {
-	fullPath, err := resolveAllowedPath(pol, mounts, target)
+	fullPath, err := ResolveAllowedPath(pol, mounts, target)
 	if err != nil {
 		return "", err
 	}
@@ -191,6 +192,10 @@ func readFileRange(pol *redact.Policy, mounts []docker.Mount, target string, sta
 			continue
 		}
 		if lineNum > endLine {
+			break
+		}
+		if len(sc.Bytes())+b.Len() > 32<<10 {
+			b.WriteString("[file excerpt truncated]")
 			break
 		}
 		fmt.Fprintf(&b, "%4d | %s\n", lineNum, redact.Scrub(sc.Text()))

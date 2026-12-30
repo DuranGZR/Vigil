@@ -53,24 +53,37 @@ func TestHistorySubcommandAcceptsPersistentSrcFlag(t *testing.T) {
 	}
 }
 
-func TestLoadDotEnvRespectsExistingValues(t *testing.T) {
-	dir := t.TempDir()
-	envPath := filepath.Join(dir, ".env")
-	if err := os.WriteFile(envPath, []byte("VIGIL_TEST_EXISTING=from-file\nVIGIL_TEST_FALLBACK=\"loaded-ok\"\n"), 0o600); err != nil {
+func TestSettingsIsolation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(path, []byte("UNRELATED=foo\nVIGIL_MODEL=\"override\"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-
-	t.Setenv("VIGIL_TEST_EXISTING", "from-env")
-	_ = os.Unsetenv("VIGIL_TEST_FALLBACK")
-	t.Cleanup(func() { _ = os.Unsetenv("VIGIL_TEST_FALLBACK") })
-
-	loadDotEnv(envPath)
-
-	if got := os.Getenv("VIGIL_TEST_EXISTING"); got != "from-env" {
-		t.Fatalf("VIGIL_TEST_EXISTING = %q, want from-env", got)
+	project, err := readSettings(path)
+	if err != nil || len(project) != 1 || project["VIGIL_MODEL"] != "override" {
+		t.Fatal("unexpected settings")
 	}
-	if got := os.Getenv("VIGIL_TEST_FALLBACK"); got != "loaded-ok" {
-		t.Fatalf("VIGIL_TEST_FALLBACK = %q, want loaded-ok", got)
+	global := settings{"GEMINI_API_KEY": "fake"}
+	for _, base := range []string{"https://example.org/v1", "http://localhost:11434/v1", "http://[::1]:1234/v1"} {
+		project["VIGIL_BASE_URL"] = base
+		cfg, err := mergeSettings(cliFlags{}, settings{}, project, global)
+		if err != nil || cfg.APIKey.IsSet() {
+			t.Fatal("key carried across providers", err)
+		}
+	}
+	cfg, err := mergeSettings(cliFlags{baseURL: "https://example.org/v1"}, global)
+	if err != nil || cfg.APIKey.IsSet() {
+		t.Fatal("CLI leaked a key")
+	}
+	cfg, err = mergeSettings(cliFlags{}, settings{"VIGIL_API_KEY": "bound", "VIGIL_BASE_URL": "https://example.org/v1"}, project, global)
+	if err != nil || cfg.APIKey.Value() != "bound" {
+		t.Fatal("provider key lost")
+	}
+	if _, err = mergeSettings(cliFlags{baseURL: "http://localhost.example.org"}, global); err == nil {
+		t.Fatal("non-local HTTP")
+	}
+	cfg, err = mergeSettings(cliFlags{}, settings{}, settings{"VIGIL_MODEL": "project"}, global)
+	if err != nil || cfg.APIKey.Value() != "fake" || cfg.Model != "project" {
+		t.Fatal("fallback")
 	}
 }
 
@@ -115,5 +128,21 @@ func TestInitWizardWritesGeminiAndOllamaConfigs(t *testing.T) {
 	}
 	if !strings.Contains(string(data), "VIGIL_BASE_URL=http://localhost:11434/v1") || !strings.Contains(string(data), "VIGIL_MODEL=qwen2.5-coder:3b") {
 		t.Fatalf("unexpected ollama env file: %q", string(data))
+	}
+}
+
+func TestInitPreservesSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(path, []byte("# keep\nVIGIL_HISTORY_ENABLED=false\nGEMINI_API_KEY=old\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := runInitWizard(strings.NewReader("2\n\n"), io.Discard, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(b), "# keep\nVIGIL_HISTORY_ENABLED=false") || strings.Contains(string(b), "old") || strings.Count(string(b), "VIGIL_MODEL") != 1 {
+		t.Fatal("settings changed")
 	}
 }

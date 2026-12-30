@@ -1,18 +1,18 @@
 (() => {
   const I18N = {
     en: {
-      "page.title": "vigil — Live Docker Log Watchdog & Read-Only AI Detective",
+      "page.title": "vigil — Docker log monitoring and AI root cause analysis",
       "nav.story": "story",
       "nav.demo": "demo",
       "nav.arch": "architecture",
       "nav.archShort": "arch",
-      "nav.keys": "keys",
+      "nav.keys": "quickstart",
       "hero.title1": "Stop reading Docker logs.",
       "hero.title2": "See the root cause.",
-      "hero.sub": "Zero-token Docker log watchdog. Press [y] to copy a root-cause Fix Prompt.",
+      "hero.sub": "Vigil groups repeated Docker errors, checks your code and prepares a fix prompt for your coding agent. Watching logs costs zero tokens. AI analysis uses your provider.",
       "hero.copy": "copy",
-      "hero.ctaPrimary": "Scroll the Story",
-      "hero.ctaSecondary": "Watch 30s Walkthrough",
+      "hero.ctaPrimary": "Get started",
+      "hero.ctaSecondary": "Watch demo · 32s",
       "tui.watching": "watching",
       "tui.incidents": "INCIDENTS",
       "tui.streamTitle": "STREAM",
@@ -25,7 +25,7 @@
       "tui.kPane": "pane",
       "tui.kZoom": "zoom",
       "tui.kPrompt": "prompt",
-      "tui.kResolve": "resolve",
+      "tui.kRemove": "remove",
       "tui.kSvc": "svc",
       "tui.kLogs": "logs",
       "tui.kHelp": "help",
@@ -36,19 +36,19 @@
       "tui.restore": "restore demo incidents",
       "tui.readOnly": "read-only AI tools · secret redaction active",
       "story.eyebrow": "scroll narrative",
-      "story.title": "Four quiet steps from crash to <em>fix prompt.</em>",
+      "story.title": "From a Docker error to a <em>fix prompt.</em>",
       "ch1.idx": "01 / 04 — WATCH",
-      "ch1.title": "Silence costs <em>zero tokens.</em>",
-      "ch1.body": "No LLM call runs until a real error hits your logs.",
+      "ch1.title": "Watch logs with <em>zero tokens.</em>",
+      "ch1.body": "Vigil detects errors locally. Automatic analysis can call your model when an error appears.",
       "ch2.idx": "02 / 04 — DETECT & DEDUP",
-      "ch2.title": "Noise collapses into <em>signal.</em>",
-      "ch2.body": "Repeated crashes fold into ×N rows with sparkline storm guards.",
+      "ch2.title": "Four errors, <em>one incident.</em>",
+      "ch2.body": "A repeat counter and cooldown keep the same stack trace from triggering analysis on every retry.",
       "ch3.idx": "03 / 04 — INVESTIGATE",
-      "ch3.title": "A detective that <em>cannot break code.</em>",
-      "ch3.body": "5 read-only tools inspect code, git diff, sibling logs, and container state.",
+      "ch3.title": "Inspect the evidence <em>without editing files.</em>",
+      "ch3.body": "Five read-only tools inspect source files, Git changes, service logs and container state.",
       "ch4.idx": "04 / 04 — EXPORT",
-      "ch4.title": "One key straight into your <em>coding agent.</em>",
-      "ch4.body": "[y] copies a redacted Markdown Fix Prompt for any coding agent.",
+      "ch4.title": "Take the diagnosis <em>to your editor.</em>",
+      "ch4.body": "Preview with [p], copy with [y], then paste into Cursor, Claude Code or Codex. Review the proposed changes before applying them.",
       "sc0.k1": "LLM Tokens",
       "sc0.k2": "Ring Buffer",
       "sc0.k3": "Read-Only AI",
@@ -56,24 +56,24 @@
       "sc3.k2": "4-Line Compact",
       "sc3.k3": "Auto History",
       "demo.eyebrow": "in action",
-      "demo.title": "Drag the split. <em>Watch the loop.</em>",
-      "demo.tabFlow": "Live Video",
+      "demo.title": "See why <em>checkout failed.</em>",
+      "demo.tabFlow": "Demo Video",
       "demo.tabCompare": "Before / After",
       "demo.beforeLabel": "BEFORE · RAW DOCKER LOGS",
       "demo.afterLabel": "AFTER · VIGIL ROOT CAUSE & [y] PROMPT",
       "demo.mobBefore": "Raw Logs",
       "demo.mobAfter": "vigil Diagnosis",
       "demo.afterDiag": "● DIAGNOSED · 3 READ-ONLY TOOLS · 685 TOKENS",
-      "demo.afterHint": "→ Press [y] to paste the full Markdown prompt into Cursor / Claude Code / Codex",
-      "player.title": "WALKTHROUGH · REAL VIGIL TUI VIDEO",
+      "demo.afterHint": "→ Press [y] to copy the prompt, then paste it into your editor",
+      "player.title": "VIGIL TUI · SAMPLE DATA",
       "jump.launch": "0:00 Launch",
-      "jump.picker": "0:04 Picker",
-      "jump.watch": "0:08 Watch",
-      "jump.crash": "0:12 Crash",
-      "jump.fix": "0:17 Root Cause",
+      "jump.picker": "0:03 Picker",
+      "jump.watch": "0:07 Watch",
+      "jump.crash": "0:11 Crash",
+      "jump.fix": "0:15 Root Cause",
       "jump.prompt": "0:21 [p] & [y]",
       "arch.eyebrow": "blueprint",
-      "arch.title": "Engineered for <em>daily production work.</em>",
+      "arch.title": "How Vigil handles <em>your data.</em>",
       "bp1.idx": "01 · NOISE CONTROL",
       "bp1.title": "Storm Protection",
       "bp1.body": "Dedup, 60s cooldown, circuit breaker, .vigilignore.",
@@ -87,7 +87,7 @@
       "bp3.body": "Live stats with 90% / 95% OOM early alerts.",
       "bp3.memLabel": "api memory",
       "bp4.idx": "04 · PROVIDERS",
-      "bp4.title": "Bring Any LLM",
+      "bp4.title": "Choose your provider",
       "bp4.body": "Gemini AI Studio, offline Ollama, OpenAI, OpenRouter.",
       "bp5.idx": "05 · MEMORY",
       "bp5.title": "Session History",
@@ -96,31 +96,43 @@
       "bp6.title": "Cross-Platform Go",
       "bp6.body": "Single Go binary with Toast alerts and WSL2 paths.",
       "keys.eyebrow": "quickstart & controls",
-      "keys.title": "Three commands in. <em>Everything on one key.</em>",
+      "keys.title": "Start watching in <em>three commands.</em>",
       "qs1.num": "STEP 01",
       "qs2.num": "STEP 02",
       "qs3.num": "STEP 03",
-      "qs1.title": "Install Binary",
-      "qs1.note": "No Go installed? Grab the prebuilt archive on <a href=\"https://github.com/DuranGZR/Vigil/releases/latest\" target=\"_blank\" rel=\"noopener\">GitHub Releases</a>.",
-      "qs2.title": "Set Key Once Globally",
-      "qs2.note": "Run <code>vigil init</code> for guided setup · free key at <a href=\"https://aistudio.google.com/apikey\" target=\"_blank\" rel=\"noopener\">aistudio.google.com/apikey</a> or Ollama.",
-      "qs3.title": "Attach & Watch",
-      "qs3.note": "Uses current folder for code & git_diff · or pass --src <path> from anywhere.",
+      "qs1.title": "Install Vigil",
+      "qs1.note": "Requires Go 1.26+ or the <a href=\"https://github.com/DuranGZR/Vigil/releases/tag/v1.3.0\">Windows x64 download</a>.",
+      "qs2.title": "Choose a model",
+      "qs2.note": "Use your provider key or local Ollama. Skip setup for log monitoring without AI.",
+      "qs3.title": "Watch a project",
+      "qs3.note": "Run in your project folder with Docker running. Choose a container or Compose project and press Enter.",
+      "hero.github": "View on GitHub ↗",
+      "provider.gemini": "Cloud · Google AI Studio key",
+      "provider.ollama": "Local · Run ollama pull qwen2.5-coder:3b first. No API key.",
+      "provider.openai": "Cloud · OpenAI API key and model access",
+      "provider.openrouter": "Cloud · OpenRouter key and an available model ID",
+      "privacy.title": "What leaves your machine?",
+      "privacy.data": "Analysis can send logs, source excerpts, Git changes and container details to the selected provider. Masking can miss secrets. Limit access with --src and review prompts before sharing. Choose local Ollama to keep inference on your machine.",
+      "privacy.control": "AI tools cannot edit code or restart containers. Restart requires your confirmation. Use --read-only to disable restarts, history writes and changes to .vigilignore. Cloud analysis can still run.",
+      "privacy.link": "Read the security policy ↗",
+      "links.shop": "Try the Docker example ↗",
+      "links.help": "Troubleshooting ↗",
+      "links.release": "Release notes · v1.3.0 ↗",
       "foot.top": "Back to top ↑"
     },
     tr: {
-      "page.title": "vigil — Canlı Docker Log Bekçisi & Salt-Okunur AI Dedektif",
+      "page.title": "vigil — Docker log takibi ve yapay zekâ ile kök neden analizi",
       "nav.story": "hikâye",
       "nav.demo": "demo",
       "nav.arch": "mimari",
       "nav.archShort": "mimari",
-      "nav.keys": "tuşlar",
+      "nav.keys": "kurulum",
       "hero.title1": "Docker loglarında kaybolma.",
       "hero.title2": "Kök nedeni gör.",
-      "hero.sub": "Sıfır token Docker bekçisi. Kök nedenli Fix Prompt için [y] tuşuna bas.",
+      "hero.sub": "Vigil tekrarlayan Docker hatalarını gruplar, kodu inceler ve kodlama asistanın için bir çözüm metni hazırlar. Log izlemek token harcamaz. Analiz için seçtiğin model kullanılır.",
       "hero.copy": "kopyala",
-      "hero.ctaPrimary": "Hikâyeyi Kaydır",
-      "hero.ctaSecondary": "30sn Demoyu İzle",
+      "hero.ctaPrimary": "Hemen başla",
+      "hero.ctaSecondary": "Demoyu izle · 32 sn",
       "tui.watching": "izliyor",
       "tui.incidents": "HATALAR",
       "tui.streamTitle": "AKIŞ",
@@ -133,7 +145,7 @@
       "tui.kPane": "panel",
       "tui.kZoom": "büyüt",
       "tui.kPrompt": "prompt",
-      "tui.kResolve": "çözüldü",
+      "tui.kRemove": "kaldır",
       "tui.kSvc": "servis",
       "tui.kLogs": "loglar",
       "tui.kHelp": "yardım",
@@ -144,19 +156,19 @@
       "tui.restore": "demo hatalarını geri getir",
       "tui.readOnly": "salt-okunur AI araçları · gizli anahtar maskeleme aktif",
       "story.eyebrow": "adım adım akış",
-      "story.title": "Çökmeden <em>çözüm prompt'una</em> dört sessiz adım.",
+      "story.title": "Docker hatasından <em>çözüm metnine.</em>",
       "ch1.idx": "01 / 04 — İZLE",
-      "ch1.title": "Sessizlik <em>sıfır token</em> harcar.",
-      "ch1.body": "Gerçek bir hata düşene kadar tek bir LLM çağrısı yapılmaz.",
+      "ch1.title": "Logları <em>token harcamadan</em> izle.",
+      "ch1.body": "Vigil hataları yerel olarak algılar. Bir hata oluştuğunda otomatik analiz modeli çağırabilir.",
       "ch2.idx": "02 / 04 — TESPİT & TEKİLLEŞTİR",
-      "ch2.title": "Gürültü tek bir <em>sinyale</em> iner.",
-      "ch2.body": "Tekrarlayan çökmeler ×N olur; fırtına koruması kotanı korur.",
+      "ch2.title": "Dört hata, <em>tek kayıt.</em>",
+      "ch2.body": "Tekrar sayacı ve bekleme süresi sayesinde aynı hata her denemede yeniden analiz edilmez.",
       "ch3.idx": "03 / 04 — İNCELE",
-      "ch3.title": "Koda dokunamayan <em>salt-okunur dedektif.</em>",
-      "ch3.body": "5 salt-okunur araçla kod, git diff, kardeş loglar ve container durumu incelenir.",
+      "ch3.title": "Dosyaları değiştirmeden <em>kanıtları incele.</em>",
+      "ch3.body": "Beş salt okunur araç kaynak kodunu, Git değişikliklerini, servis loglarını ve konteyner durumunu inceler.",
       "ch4.idx": "04 / 04 — DIŞA AKTAR",
-      "ch4.title": "Tek tuşla doğrudan <em>kodlama ajanına.</em>",
-      "ch4.body": "[y] ile maskelenmiş Markdown Fix Prompt'u panoya kopyalar.",
+      "ch4.title": "Teşhisi <em>editörüne taşı.</em>",
+      "ch4.body": "[p] ile incele, [y] ile kopyala. Cursor, Claude Code veya Codex’e yapıştır ve önerilen değişiklikleri uygulamadan önce kontrol et.",
       "sc0.k1": "LLM Token",
       "sc0.k2": "Halka Tampon",
       "sc0.k3": "Salt-Okunur AI",
@@ -164,24 +176,24 @@
       "sc3.k2": "4 Satır Özet",
       "sc3.k3": "Otomatik Geçmiş",
       "demo.eyebrow": "canlı aksiyon",
-      "demo.title": "Ayracı sürükle. <em>Döngüyü izle.</em>",
-      "demo.tabFlow": "Canlı Video",
+      "demo.title": "Ödeme <em>neden başarısız oldu?</em>",
+      "demo.tabFlow": "Demo Videosu",
       "demo.tabCompare": "Önce / Sonra",
       "demo.beforeLabel": "ÖNCE · HAM DOCKER LOGLARI",
       "demo.afterLabel": "SONRA · VIGIL KÖK NEDEN & [y] PROMPT",
       "demo.mobBefore": "Ham Loglar",
       "demo.mobAfter": "vigil Teşhisi",
       "demo.afterDiag": "● TEŞHİS EDİLDİ · 3 SALT-OKUNUR ARAÇ · 685 TOKEN",
-      "demo.afterHint": "→ [y] ile tam Markdown prompt'u Cursor / Claude Code / Codex'e yapıştır",
-      "player.title": "DEMO · GERÇEK VIGIL TUI VİDEOSU",
+      "demo.afterHint": "→ [y] ile prompt’u kopyala, ardından editörüne yapıştır",
+      "player.title": "VIGIL TUI · ÖRNEK VERİLER",
       "jump.launch": "0:00 Başlat",
-      "jump.picker": "0:04 Seçim",
-      "jump.watch": "0:08 İzleme",
-      "jump.crash": "0:12 Çökme",
-      "jump.fix": "0:17 Kök Neden",
+      "jump.picker": "0:03 Seçim",
+      "jump.watch": "0:07 İzleme",
+      "jump.crash": "0:11 Çökme",
+      "jump.fix": "0:15 Kök Neden",
       "jump.prompt": "0:21 [p] & [y]",
       "arch.eyebrow": "mimari plan",
-      "arch.title": "Günlük <em>üretim ortamı</em> için tasarlandı.",
+      "arch.title": "Vigil verilerini <em>nasıl işler?</em>",
       "bp1.idx": "01 · GÜRÜLTÜ KONTROLÜ",
       "bp1.title": "Fırtına Koruması",
       "bp1.body": "Tekilleştirme, 60sn cooldown, limit, .vigilignore.",
@@ -195,7 +207,7 @@
       "bp3.body": "Canlı metrikler ve %90 / %95 OOM erken uyarısı.",
       "bp3.memLabel": "api belleği",
       "bp4.idx": "04 · SAĞLAYICILAR",
-      "bp4.title": "İstediğin LLM'i Bağla",
+      "bp4.title": "Model sağlayıcını seç",
       "bp4.body": "Gemini AI Studio, yerel Ollama, OpenAI, OpenRouter.",
       "bp5.idx": "05 · HAFIZA",
       "bp5.title": "Oturum Geçmişi",
@@ -204,16 +216,28 @@
       "bp6.title": "Çapraz Platform Go",
       "bp6.body": "Toast bildirimli ve WSL2 uyumlu tek Go ikili dosyası.",
       "keys.eyebrow": "hızlı kurulum & kontrol",
-      "keys.title": "Üç komutla kur. <em>Her şey tek tuşta.</em>",
+      "keys.title": "Üç komutla <em>izlemeye başla.</em>",
       "qs1.num": "ADIM 01",
       "qs2.num": "ADIM 02",
       "qs3.num": "ADIM 03",
-      "qs1.title": "İkili Dosyayı Kur",
-      "qs1.note": "Go kurulu değil mi? <a href=\"https://github.com/DuranGZR/Vigil/releases/latest\" target=\"_blank\" rel=\"noopener\">GitHub Releases</a>'tan hazır arşivi indir.",
-      "qs2.title": "Anahtarı Global Kaydet",
-      "qs2.note": "Rehberli kurulum için <code>vigil init</code> çalıştır · ücretsiz anahtar: <a href=\"https://aistudio.google.com/apikey\" target=\"_blank\" rel=\"noopener\">aistudio.google.com/apikey</a> veya Ollama.",
-      "qs3.title": "Bağlan & İzle",
-      "qs3.note": "Kod ve git_diff için mevcut klasörü kullanır · başka yerden --src <yol> ver.",
+      "qs1.title": "Vigil’i kur",
+      "qs1.note": "Go 1.26+ kullan veya <a href=\"https://github.com/DuranGZR/Vigil/releases/tag/v1.3.0\">Windows x64 paketini indir</a>.",
+      "qs2.title": "Modelini seç",
+      "qs2.note": "Sağlayıcı anahtarını veya yerel Ollama’yı kullan. Yalnızca log izlemek için bu adımı atlayabilirsin.",
+      "qs3.title": "Projeyi izle",
+      "qs3.note": "Docker çalışırken proje klasöründe başlat. Konteyneri veya Compose projesini seçip Enter’a bas.",
+      "hero.github": "GitHub’da incele ↗",
+      "provider.gemini": "Bulut · Google AI Studio anahtarı",
+      "provider.ollama": "Yerel · Önce ollama pull qwen2.5-coder:3b çalıştır. Anahtar gerekmez.",
+      "provider.openai": "Bulut · OpenAI API anahtarı ve model erişimi",
+      "provider.openrouter": "Bulut · OpenRouter anahtarı ve erişilebilir bir model kimliği",
+      "privacy.title": "Bilgisayarından hangi veriler çıkar?",
+      "privacy.data": "Analiz sırasında loglar, kod parçaları, Git değişiklikleri ve konteyner bilgileri seçtiğin sağlayıcıya gidebilir. Maskeleme bazı sırları kaçırabilir. Kapsamı --src ile sınırla ve metni paylaşmadan önce incele. Yerel analiz için Ollama’yı seç.",
+      "privacy.control": "AI araçları kodu düzenleyemez veya konteynerleri yeniden başlatamaz. Yeniden başlatmak için onayın gerekir. --read-only geçmiş kaydını, .vigilignore değişikliklerini ve yeniden başlatmayı kapatır. Bulut analizi devam edebilir.",
+      "privacy.link": "Güvenlik politikasını incele ↗",
+      "links.shop": "Docker örneğini dene ↗",
+      "links.help": "Sorun giderme ↗",
+      "links.release": "Sürüm notları · v1.3.0 ↗",
       "foot.top": "Yukarı çık ↑"
     }
   };
@@ -225,7 +249,7 @@
       sev: "error",
       dot: "sev-crimson",
       count: "×4",
-      time: "10:02",
+      time: "10:02", first: "10:02:02", last: "10:02:15", analyzed: "10:02:18",
       spark: "·····▂·▃▃█",
       sparkSpike: true,
       initialState: "diagnosed",
@@ -235,20 +259,20 @@
       loc: "…/app/src/orders.ts:42",
       headerLoc: "src/orders.ts:42",
       toolsMeta: "read_file · git_diff · docker_logs  —  685 tok",
-      root: "checkoutHandler() passes req.body.cart straight to calculateTotal() after a recent refactor in git_diff removed the empty-cart guard.",
+      root: "When a cart has no promotion, cart.promo is undefined. Line 42 reads its discount without a guard.",
       evidence: [
         "src/orders.ts:42 dereferences cart.promo.discount without checking cart.promo",
-        "git_diff shows optional chaining removed from checkout.ts:19 in the last edit"
+        "The last diff removed the no-promo fallback."
       ],
       code: [
         ["39", "export function calculateTotal(cart: Cart) {", false],
         ["40", "  const subtotal = cart.items.reduce((s, i) => s + i.price, 0)", false],
         ["41", "  const shipping = subtotal > 500 ? 0 : 39", false],
-        ["42", "  const finalTotal = subtotal + shipping - cart.promo.discount", true],
-        ["43", "  return Math.max(0, finalTotal)", false],
+        ["42", "  const due = subtotal + shipping - cart.promo.discount", true],
+        ["43", "  return Math.max(0, due)", false],
         ["44", "}", false]
       ],
-      fix: "Use cart.promo?.discount ?? 0 at src/orders.ts:42 and return HTTP 400 when cart is empty in checkout.ts:19.",
+      fix: "Subtract (cart.promo?.discount ?? 0). Test both cart types.",
       verify: "npm test -- orders.spec.ts",
       rawError: `TypeError: Cannot read properties of undefined (reading 'discount')\n    at calculateTotal (/app/src/orders.ts:42:34)\n    at Layer.handle [as handle_request] (/app/node_modules/express/lib/router/layer.js:95:5)\n    at checkoutHandler (/app/src/routes/checkout.ts:19:18)`,
       followUp: {
@@ -258,7 +282,7 @@
       promptLines: [
         "- **Service:** `api` · **Severity:** `ERROR` · **Occurrences:** ×4 [SPIKE]",
         "- **Location:** `src/orders.ts:42` · **Related:** `src/routes/checkout.ts:19`",
-        "- **Root Cause:** checkoutHandler() passes unguarded cart.promo to calculateTotal()"
+        "- **Root Cause:** Line 42 assumes every cart has a promotion."
       ],
       fullPrompt: `# Fix Docker Runtime Error (detected by vigil)
 
@@ -267,20 +291,58 @@
 - **Occurrences:** ×4 [SPIKE]
 - **Location:** \`src/orders.ts:42\`
 - **Related files:** \`src/routes/checkout.ts:19\`
+- **Assessment:** Tool results and model evidence available
+- **Tools requested:** read_file, git_diff, docker_logs
+- **Error:** Checkout fails for carts without a promotion.
 
 ## Root Cause
-checkoutHandler() passes req.body.cart straight to calculateTotal() after a recent refactor in git_diff removed the empty-cart guard.
 
-## Code Context (src/orders.ts)
-  41 | const shipping = subtotal > 500 ? 0 : 39
->>> 42 | const finalTotal = subtotal + shipping - cart.promo.discount
-  43 | return Math.max(0, finalTotal)
+When a cart has no promotion, cart.promo is undefined. Line 42 reads its discount without a guard.
+
+## Evidence
+
+- orders.ts:42 reads cart.promo.discount directly.
+- The last diff removed the no-promo fallback.
+
+## Code Context
+
+\`\`\`text
+File: src/orders.ts (lines 39-44)
+      39 | export function calculateTotal(cart: Cart) {
+      40 |   const subtotal = cart.items.reduce((s, i) => s + i.price, 0)
+      41 |   const shipping = subtotal > 500 ? 0 : 39
+>>>   42 |   const due = subtotal + shipping - cart.promo.discount
+      43 |   return Math.max(0, due)
+      44 | }
+\`\`\`
+
+## Recent Git Diff
+
+\`\`\`diff
+-  if (!cart.promo) return subtotal + shipping
+\`\`\`
+
+## Log Context & Stacktrace
+
+\`\`\`text
+[api] 10:02:11 INFO  POST /api/v1/checkout 200 18ms
+[postgres] 10:02:13 WARN  connection pool at 85% (17/20)
+---
+TypeError: Cannot read properties of undefined (reading 'discount')
+    at calculateTotal (/app/src/orders.ts:42:34)
+    at checkoutHandler (/app/src/routes/checkout.ts:19:18)
+\`\`\`
+
+## Suggested Direction
+
+Subtract (cart.promo?.discount ?? 0). Test both cart types.
 
 ## Fix & Verification Instructions
-1. Guard optional promo access with \`cart.promo?.discount ?? 0\`.
-2. Return HTTP 400 for missing cart in \`src/routes/checkout.ts:19\`.
-3. Run: \`npm test -- orders.spec.ts\``,
-      compactPrompt: `Fix api ERROR (×4) at src/orders.ts:42: TypeError reading 'discount'.\nRoot cause: recent refactor removed empty-cart guard in checkout.ts:19.\nFix: use cart.promo?.discount ?? 0 and validate req.body.cart.\nVerify: npm test -- orders.spec.ts`
+
+1. Implement the smallest clean fix that addresses the root cause (avoid unrelated refactors).
+2. Add or update a targeted test covering this exact failure case.
+3. Verify: npm test -- orders.spec.ts`,
+      compactPrompt: `Fix api ERROR (×4) at src/orders.ts:42: TypeError reading 'discount'.\nRoot cause: orders.ts:42 assumes every cart has a promotion.\nFix: subtract (cart.promo?.discount ?? 0). Test both cart types.\nVerify: npm test -- orders.spec.ts`
     },
     {
       id: "postgres",
@@ -288,7 +350,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       sev: "fatal",
       dot: "sev-amber",
       count: "×1",
-      time: "09:59",
+      time: "10:02", first: "10:02:15", last: "10:02:15", analyzed: "10:02:20",
       spark: "·········▂▅█",
       sparkSpike: true,
       initialState: "analyzing",
@@ -311,7 +373,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       ],
       fix: "Set idleTimeoutMillis: 30000 and connectionTimeoutMillis: 5000 in src/db/pool.ts:14, and ensure client.release() runs inside finally blocks.",
       verify: "docker compose logs postgres --tail=50",
-      rawError: `2026-12-30 09:59:14.212 UTC [42] FATAL:  remaining connection slots are reserved for non-replication superuser connections\nDETAIL:  20/20 client slots active (service=api, pool=default)\nHINT:  Check leaked clients or raise max_connections in postgresql.conf.`,
+      rawError: `2026-12-30 10:02:15.212 UTC [42] FATAL:  remaining connection slots are reserved for non-replication superuser connections\nDETAIL:  20/20 client slots active (service=api, pool=default)\nHINT:  Check leaked clients or raise max_connections in postgresql.conf.`,
       followUp: {
         en: ["Should we raise max_connections first?", "Release leaked clients first and add idleTimeoutMillis; raising slots only delays saturation."],
         tr: ["Önce max_connections mı artırmalı?", "Önce sızan client'ları serbest bırakıp idleTimeoutMillis ekle; limit artırmak sadece tıkanmayı erteler."]
@@ -330,7 +392,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       sev: "error",
       dot: "sev-crimson",
       count: "×2",
-      time: "09:55",
+      time: "10:02", first: "10:02:09", last: "10:02:16", analyzed: "10:02:21",
       spark: "··▂··▂······",
       sparkSpike: false,
       initialState: "cooldown",
@@ -369,7 +431,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   ];
 
   const STREAM_LOGS = [
-    { svc: "api", kind: "div", text: "──── api started 10:02:09 ────" },
+    { svc: "api", kind: "div", text: "──── api started 10:01:57 ────" },
     { svc: "api", kind: "info", text: "[api] 10:02:10 INFO  POST /api/v1/cart 200 11ms" },
     { svc: "worker", kind: "info", text: "[worker] 10:02:11 INFO  job.email_receipt queued id=984" },
     { svc: "api", kind: "info", text: "[api] 10:02:11 INFO  POST /api/v1/checkout 200 18ms" },
@@ -391,10 +453,14 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     { k: "?", lbl: "follow-up", lblTr: "ek soru", en: ["Ask Follow-Up Question", "Opens an inline prompt to ask deeper questions about the selected incident using the same context.", "Example: Could this affect guest checkout?"], tr: ["Ek Soru Sor", "Seçili hata hakkında aynı bağlamı kullanarak anında ek soru sormanı sağlar.", "Örnek: Bu misafir sepetini de etkiler mi?"] },
     { k: "/", lbl: "filter", lblTr: "filtre", en: ["Live Incident Filter", "Filters incidents by service, error headline, or source file path in real time.", "Esc clears active filter"], tr: ["Canlı Hata Filtresi", "Hataları servis adı, mesaj veya dosya yoluna göre anlık olarak filtreler.", "Esc aktif filtreyi temizler"] },
     { k: "i", lbl: "ignore", lblTr: "yoksay", en: ["Ignore / Manage Muted", "Writes the selected error fingerprint to .vigilignore so noisy dev warnings stay silent. Press [u] anytime to view and unmute rules right inside the TUI.", "Supports sig:, re:, and substring · [u] manages rules"], tr: ["Yoksay / Susturmayı Yönet", "Seçili hata parmak izini .vigilignore dosyasına ekler. [u] tuşuyla susturulmuş kuralları doğrudan arayüzden görüp geri açabilirsin.", "sig:, re: ve düz metin · [u] ile yönet"] },
-    { k: "d", lbl: "resolve", lblTr: "çözüldü", en: ["Resolve / Clear Incidents", "Removes the selected incident and resets its cooldown without adding it to .vigilignore — if the bug recurs, vigil alerts fresh. Shift+D clears all.", "d resolve selected · D clear all · does not mute"], tr: ["Çözüldü / Temizle", "Seçili hatayı .vigilignore'a eklemeden listeden kaldırır ve cooldown'u sıfırlar; tekrar çıkarsa anında yakalar. Shift+D tümünü temizler.", "d seçiliyi kaldır · D tümünü temizle"] },
+    { k: "d", lbl: "remove", lblTr: "kaldır", en: ["Remove / Undo", "Removes the selected incident and resets its cooldown without adding it to .vigilignore — if the bug recurs, vigil alerts fresh. Shift+D clears all.", "d remove · U undo last removal · D clear all"], tr: ["Kaldır / Geri al", "Seçili hatayı .vigilignore'a eklemeden listeden kaldırır ve cooldown'u sıfırlar; tekrar çıkarsa anında yakalar. Shift+D tümünü temizler.", "d kaldır · U son kaldırmayı geri al · D tümünü temizle"] },
     { k: "s", lbl: "service", lblTr: "servis", en: ["Cycle Service Filter", "Steps through all → each Compose service (e.g. backend, frontend, postgres) to isolate both incidents and live stream logs on one keypress.", "s cycle · Esc resets to all services"], tr: ["Servis Filtresi", "Tek tuşla tüm servisler → backend → frontend → postgres arasında geçiş yaparak hataları ve log akışını yalıtır.", "s geçiş yap · Esc tümüne dön"] },
     { k: "o", lbl: "open", lblTr: "editör", en: ["Open in Editor", "Jumps straight to the diagnosed file:line in Cursor or VS Code (or VIGIL_EDITOR). Translates container bind-mount paths automatically.", "o open file:line · VIGIL_EDITOR supported"], tr: ["Editörde Aç", "Teşhis edilen dosya:satır konumunu doğrudan Cursor veya VS Code (ya da VIGIL_EDITOR) içinde açar.", "o dosya:satır aç · VIGIL_EDITOR destekli"] },
     { k: "z", lbl: "zoom", lblTr: "büyüt", en: ["Zoom Single Pane", "Expands the focused pane full-screen (or double-click its title). Drag panel borders to resize, press ←/→ or Shift+Wheel to pan, and = to reset.", "z / DblClick zoom · Drag resize · H help"], tr: ["Tek Panel Büyüt", "Odaklı paneli tam ekran yapar (veya başlığına çift tıkla). Kenarları sürükleyip boyutlandır, ←/→ ile yana kaydır, = ile sıfırla.", "z / Çift tık büyüt · Sürükle boyutlandır · H yardım"] },
+    { k: "x", lbl: "cancel", lblTr: "iptal", en: ["Cancel analysis", "Stop AI work for the selected incident. The log stream stays open.", "a · retry"], tr: ["Analizi iptal et", "Seçili hatanın analizini durdurur. Log akışı devam eder.", "a · tekrar dene"] },
+    { k: "U", lbl: "undo", lblTr: "geri al", en: ["Undo removal", "Restore the last incident removed with d.", "Shift + u"], tr: ["Geri al", "d ile kaldırılan son hatayı geri getirir.", "Shift + u"] },
+    { k: "h", lbl: "scan", lblTr: "tara", en: ["Scan recent logs", "Read up to 200 lines per container from the last five minutes. This can trigger AI calls.", "h · manual scan"], tr: ["Son logları tara", "Son beş dakikada her konteynerden en fazla 200 satır okur. AI çağrısı başlatabilir.", "h · elle tara"] },
+    { k: "a", lbl: "retry", lblTr: "tekrarla", en: ["Analyze again", "Request a new analysis of the selected error.", "May use provider tokens"], tr: ["Tekrar analiz et", "Seçili hata için yeni bir analiz ister.", "Token kullanabilir"] },
     { k: "H", lbl: "help", lblTr: "yardım", en: ["Shortcuts & Mouse Guide", "Opens a clean in-terminal cheat sheet covering all prompt, triage, service, editor, mouse wheel, pan, zoom, and splitter controls.", "H / F1 open · Esc close · l copies stream logs"], tr: ["Kısayol & Mouse Rehberi", "Tüm prompt, temizleme, servis, editör, mouse kaydırma, yatay kaydırma, zoom ve sürükleme kısayollarını terminal içinde açar.", "H / F1 aç · Esc kapat · l logları kopyala"] },
   ];
 
@@ -413,11 +479,11 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
 
   const WALKTHROUGH_PHASES = [
     { at: 0, phase: { en: "00:00 · LAUNCH", tr: "00:00 · BAŞLAT" }, en: "Start vigil in a side terminal with --src . to unlock host code context and git_diff.", tr: "Yan terminalde vigil --src . çalıştırarak kod bağlamı ve git_diff desteğini aç." },
-    { at: 3.87, phase: { en: "00:04 · PICKER", tr: "00:04 · SEÇİM" }, en: "Browse running Docker Compose groups and standalone containers with ↑/↓ and press Enter to attach.", tr: "Çalışan Docker Compose projeleri ve container'lar arasında ↑/↓ ile gezin, Enter ile bağlan." },
-    { at: 8.27, phase: { en: "00:08 · WATCHING", tr: "00:08 · İZLEME" }, en: "Healthy INFO and WARN logs stream live at zero LLM tokens until a real crash hits.", tr: "Sağlıklı INFO ve WARN logları gerçek bir hata düşene kadar sıfır token ile canlı akar." },
-    { at: 12.17, phase: { en: "00:12 · CRASH & DEDUP", tr: "00:12 · ÇÖKME & DEDUP" }, en: "Repeated TypeError lines collapse into ×4 [SPIKE] while read-only tools investigate the source.", tr: "Tekrarlayan TypeError satırları ×4 [SPIKE] olarak katlanır; salt-okunur araçlar kodu inceler." },
-    { at: 16.57, phase: { en: "00:17 · ROOT CAUSE", tr: "00:17 · KÖK NEDEN" }, en: "Line 42 in src/orders.ts is isolated with the exact root cause, evidence, and suggested fix (685 tok).", tr: "src/orders.ts:42 satırı kök neden, kanıt ve önerilen çözümle birlikte çıkarılır (685 tok)." },
-    { at: 20.87, phase: { en: "00:21 · [p] PREVIEW & [y] COPY", tr: "00:21 · [p] ÖNİZLE & [y] KOPYALA" }, en: "Scroll the full Markdown AI Fix Prompt with [p]/[j] and copy it cleanly to your clipboard with [y].", tr: "[p]/[j] ile tam Markdown Fix Prompt'u incele ve [y] ile tek tuşla panoya kopyala." }
+    { at: 3, phase: { en: "00:03 · PICKER", tr: "00:03 · SEÇİM" }, en: "Find shop-api with /. Press Enter to finish searching and Enter again to watch.", tr: "/ ile shop-api’yi ara. Enter ile aramayı bitir, tekrar Enter ile izlemeye başla." },
+    { at: 7, phase: { en: "00:07 · WATCHING", tr: "00:07 · İZLEME" }, en: "Healthy INFO and WARN logs stream live at zero LLM tokens until a real crash hits.", tr: "Sağlıklı INFO ve WARN logları gerçek bir hata düşene kadar sıfır token ile canlı akar." },
+    { at: 11, phase: { en: "00:11 · CRASH & DEDUP", tr: "00:11 · ÇÖKME & DEDUP" }, en: "Repeated TypeError lines collapse into ×4 [SPIKE] while read-only tools investigate the source.", tr: "Tekrarlayan TypeError satırları ×4 [SPIKE] olarak katlanır; salt-okunur araçlar kodu inceler." },
+    { at: 15, phase: { en: "00:15 · ROOT CAUSE", tr: "00:15 · KÖK NEDEN" }, en: "Line 42 in src/orders.ts is isolated with the exact root cause, evidence, and suggested fix (685 tok).", tr: "src/orders.ts:42 satırı kök neden, kanıt ve önerilen çözümle birlikte çıkarılır (685 tok)." },
+    { at: 21, phase: { en: "00:21 · [p] PREVIEW & [y] COPY", tr: "00:21 · [p] ÖNİZLE & [y] KOPYALA" }, en: "Scroll the full Markdown AI Fix Prompt with [p]/[j] and copy it cleanly to your clipboard with [y].", tr: "[p]/[j] ile tam Markdown Fix Prompt'u incele ve [y] ile tek tuşla panoya kopyala." }
   ];
 
   let lang = localStorage.getItem("vigil-lang") || "en";
@@ -430,7 +496,8 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   let focusedPane = "incidents";
   let zoomed = false;
   let spinnerIdx = 0;
-  let resolvedIds = new Set();
+  const removedIds = new Set();
+  let lastRemoved = "";
   let currentStep = 0;
 
   // ---------- i18n ----------
@@ -457,6 +524,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       b.classList.toggle("active", active);
       b.setAttribute("aria-pressed", String(active));
     });
+    updateProviderNote();
     stageLabel.textContent = stageLabels[lang][currentStep];
     renderCockpit();
     renderKeyBoard();
@@ -725,25 +793,36 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     });
   });
 
-  function copyText(text, btn, labelNode) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(() => {});
+  async function copyText(text, btn, labelNode) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      if (!btn) {
+        flashTUI(lang === "tr" ? "Panoya erişilemedi" : "Clipboard unavailable", false);
+        tuiFlash.classList.add("is-err");
+        return false;
+      }
+      const target = btn.dataset.copyTarget ? document.getElementById(btn.dataset.copyTarget) : installCmd;
+      window.getSelection().selectAllChildren(target);
+      if (labelNode) labelNode.textContent = "Ctrl/Cmd+C";
+      return false;
     }
     if (btn) {
       btn.classList.add("copied");
-      const old = labelNode ? labelNode.textContent : "";
+      const old = labelNode ? I18N[lang]["hero.copy"] : "";
       if (labelNode) labelNode.textContent = lang === "tr" ? "kopyalandı" : "copied";
       setTimeout(() => {
         btn.classList.remove("copied");
         if (labelNode) labelNode.textContent = old;
       }, 1500);
     }
+    return true;
   }
   copyInstallBtn.addEventListener("click", () => {
     copyText(installCmd.textContent, copyInstallBtn, copyInstallBtn.querySelector("span"));
   });
 
-  // ---------- Interactive Hero v1.2.0 3-Pane Obsidian Minimal TUI ----------
+  // ---------- Interactive Hero v1.3.0 3-Pane Obsidian Minimal TUI ----------
   const tuiWorkspace = document.getElementById("tuiWorkspace");
   const tuiLeftCol = tuiWorkspace.querySelector(".tui-left");
   const paneIncidents = document.getElementById("paneIncidents");
@@ -779,6 +858,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
 
   function flashTUI(msg, isCopied) {
     tuiFlash.textContent = msg;
+    tuiFlash.classList.remove("is-err");
     tuiFlash.classList.add("show");
     flashCopied = Boolean(isCopied);
     if (tuiPromptCopied) {
@@ -794,7 +874,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   }
 
   function activeIncidents() {
-    return INCIDENTS.filter((i) => !resolvedIds.has(i.id));
+    return INCIDENTS.filter((i) => !removedIds.has(i.id));
   }
 
   function filteredIncidents() {
@@ -889,12 +969,14 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     } else {
       items = [
         ["↑/↓", d["tui.kScroll"]],
-        ["tab", d["tui.kPane"]],
+        ["←/→", d["tui.kPane"]],
         ["z", d["tui.kZoom"]],
         ["y/Y", d["tui.kPrompt"]],
         ["p", d["tui.actPreview"]],
         ["?", d["tui.actAsk"]],
-        ["d", d["tui.kResolve"]],
+        ["d", d["tui.kRemove"]],
+        ["U", lang === "tr" ? "geri al" : "undo"],
+        ["x", lang === "tr" ? "AI iptal" : "cancel AI"],
         ["s", d["tui.kSvc"]],
         ["l", d["tui.kLogs"]],
         ["H", d["tui.kHelp"]]
@@ -904,7 +986,10 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       `<button type="button" data-tui-action="${escapeHTML(k)}"><span>${escapeHTML(k)}</span> ${escapeHTML(lbl)}</button>`
     ).join("");
     tuiFooterKeys.querySelectorAll("button").forEach((btn) => {
-      btn.addEventListener("click", () => handleTUIAction(btn.dataset.tuiAction));
+      btn.addEventListener("click", () => {
+        handleTUIAction(btn.dataset.tuiAction);
+        heroCockpit.focus({ preventScroll: true });
+      });
     });
   }
 
@@ -917,7 +1002,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       previewOpen = false;
       helpOpen = false;
       renderCockpit();
-    } else if (a === "tab") {
+    } else if (a === "←/→") {
       const order = ["incidents", "stream", "diagnosis"];
       setFocusPane(order[(order.indexOf(focusedPane) + 1) % order.length]);
     } else if (a === "z") {
@@ -931,7 +1016,18 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     } else if (a === "?") {
       btnFollowUp.click();
     } else if (a === "d") {
-      resolveSelected();
+      removeSelected();
+    } else if (a === "U" && lastRemoved) {
+      removedIds.delete(lastRemoved);
+      selectedId = lastRemoved;
+      lastRemoved = "";
+      previewOpen = false;
+      renderCockpit();
+    } else if (a === "x") {
+      const cur = filteredIncidents().find((i) => i.id === selectedId);
+      if (cur?.state !== "analyzing") return;
+      cur.state = "cancelled";
+      renderCockpit();
     } else if (a === "s") {
       cycleServiceFilter();
     } else if (a === "l") {
@@ -944,19 +1040,21 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     }
   }
 
-  function resolveSelected() {
+  function removeSelected() {
     const list = filteredIncidents();
     if (!list.length) return;
-    resolvedIds.add(selectedId);
+    lastRemoved = selectedId;
+    removedIds.add(selectedId);
     const remaining = filteredIncidents();
     selectedId = remaining.length ? remaining[0].id : "";
     previewOpen = false;
-    flashTUI(lang === "tr" ? "✓ çözüldü olarak kaldırıldı" : "✓ resolved incident", false);
+    flashTUI(lang === "tr" ? "kaldırıldı · U geri al" : "removed · U undo", false);
     renderCockpit();
   }
 
   function restoreDemoIncidents() {
-    resolvedIds.clear();
+    removedIds.clear();
+    lastRemoved = "";
     INCIDENTS.forEach((inc) => { inc.state = inc.initialState; });
     serviceFilter = "";
     filterQuery = "";
@@ -974,9 +1072,9 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     renderCockpit();
   }
 
-  function copyVisibleLogs() {
+  async function copyVisibleLogs() {
     const txt = visibleStreamLogs().map((l) => l.text).join("\n");
-    copyText(txt);
+    if (!txt || !await copyText(txt)) return;
     flashTUI(lang === "tr" ? "✓ akış logları kopyalandı" : "✓ copied stream logs", false);
   }
 
@@ -990,12 +1088,12 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   function renderHelpView() {
     const secs = lang === "tr" ? [
       ["PROMPT & İNCELEME", [["y / Y", "tam / kısa AI Fix Prompt kopyala"], ["p", "kaydırılabilir prompt önizlemesi"], ["?", "seçili hataya ek soru sor"], ["a", "cooldown atla & şimdi analiz et"], ["l", "görünür akış loglarını kopyala"]]],
-      ["AYIKLAMA & FİLTRE", [["d", "seçili hatayı çözüldü olarak kaldır"], ["s", "servis filtresi (tümü → servis)"], ["/", "canlı metin filtresi (Esc temizler)"]]],
-      ["YERLEŞİM & MOUSE", [["Tab", "odaklı paneli değiştir"], ["Sürükle", "bölme çizgilerini boyutlandır (= sıfırla)"], ["z / Çift tık", "tek panel büyüt (Esc geri döner)"], ["H / Esc", "bu yardımı aç / kapat"]]]
+      ["AYIKLAMA & FİLTRE", [["d / U", "kaldır / geri al"], ["x", "analizi iptal et"], ["s", "servis filtresi (tümü → servis)"], ["/", "canlı metin filtresi (Esc temizler)"]]],
+      ["YERLEŞİM & MOUSE", [["←/→", "odaklı paneli değiştir"], ["Sürükle", "bölme çizgilerini boyutlandır (= sıfırla)"], ["z / Çift tık", "tek panel büyüt (Esc geri döner)"], ["H / Esc", "bu yardımı aç / kapat"]]]
     ] : [
       ["PROMPTS & INVESTIGATION", [["y / Y", "copy full / compact AI Fix Prompt"], ["p", "open scrollable prompt preview"], ["?", "ask inline follow-up question"], ["a", "force analyze (bypass cooldown)"], ["l", "copy visible stream logs (redacted)"]]],
-      ["TRIAGE & FILTERING", [["d", "resolve selected incident"], ["s", "cycle service filter (all → svc)"], ["/", "live text filter (Esc clears)"]]],
-      ["LAYOUT & MOUSE", [["Tab", "switch focused pane"], ["Drag border", "resize splitters (= resets)"], ["z / DblClick", "zoom single pane (Esc restores)"], ["H / Esc", "toggle this shortcut guide"]]]
+      ["TRIAGE & FILTERING", [["d / U", "remove / undo"], ["x", "cancel analysis"], ["s", "cycle service filter (all → svc)"], ["/", "live text filter (Esc clears)"]]],
+      ["LAYOUT & MOUSE", [["←/→", "switch focused pane"], ["Drag border", "resize splitters (= resets)"], ["z / DblClick", "zoom single pane (Esc restores)"], ["H / Esc", "toggle this shortcut guide"]]]
     ];
     return secs.map(([title, rows]) => `
       <div class="diag-help-sec">
@@ -1009,14 +1107,14 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     const allActive = activeIncidents();
     const list = filteredIncidents();
     const analyzingAny = allActive.some((i) => i.state === "analyzing");
-    const totalTok = allActive.filter((i) => i.state === "diagnosed").reduce((s, i) => s + i.tokens, 0);
+    const totalTok = INCIDENTS.filter((i) => i.state === "diagnosed").reduce((s, i) => s + i.tokens, 0);
 
     hdrErrCount.textContent = String(allActive.length);
     hdrTokCount.textContent = `${totalTok} tok`;
     incCount.textContent = filterQuery || serviceFilter ? `${list.length}/${allActive.length}` : String(list.length);
     incSvcBadge.textContent = serviceFilter ? ` · [${serviceFilter}]` : "";
 
-    if (analyzingAny && allActive.some((i) => i.id === selectedId && i.state === "analyzing")) {
+    if (analyzingAny) {
       tuiStatus.innerHTML = `<span class="diag-spinner" style="margin-right:0;">${SPINNER_FRAMES[spinnerIdx % SPINNER_FRAMES.length]}</span><span>${lang === "tr" ? "inceliyor" : "analyzing"}</span>`;
     } else {
       tuiStatus.innerHTML = `<span class="dot-emerald"></span><span>${I18N[lang]["tui.watching"]}</span>`;
@@ -1030,7 +1128,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       incContainer.innerHTML = `
         <div class="tui-empty-box">
           <div><span class="ok">●</span> <span class="sec">${lang === "tr" ? "hata tespit edilmedi" : "no errors detected"}</span></div>
-          <div>${lang === "tr" ? "canlı akış 0 token ile izleniyor" : "watching live stream at 0 tokens"}</div>
+          <div>${lang === "tr" ? "yeni olaylar bekleniyor" : "waiting for new events"}</div>
           <button type="button" class="tui-restore-btn" id="btnRestoreDemo">${I18N[lang]["tui.restore"]}</button>
         </div>`;
       const rb = document.getElementById("btnRestoreDemo");
@@ -1043,7 +1141,8 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       incContainer.innerHTML = list.map((inc) => {
         let stateHTML = "";
         if (inc.state === "analyzing") stateHTML = `<span class="inc-state-amber">· analyzing</span>`;
-        else if (inc.state === "cooldown") stateHTML = `<span class="inc-state-dim">· cooldown</span>`;
+        else if (inc.state === "cooldown") stateHTML = `<span class="inc-state-dim">· paused</span>`;
+        else if (inc.state === "cancelled") stateHTML = `<span class="inc-state-dim">· cancelled</span>`;
         return `
         <button type="button" class="inc-item ${inc.id === selectedId ? "active" : ""}" data-inc="${inc.id}">
           <div class="inc-meta">
@@ -1069,9 +1168,15 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
         previewOpen = false;
         helpOpen = false;
         renderCockpit();
+        heroCockpit.focus({ preventScroll: true });
       });
     });
 
+    const cur = list.find((i) => i.id === selectedId);
+    const ready = cur?.state === "diagnosed";
+    diagBody.scrollTop = 0;
+    if (!ready) previewOpen = followUpOpen = false;
+    btnPreview.disabled = btnFollowUp.disabled = !ready;
     renderStream();
     syncPaneChrome();
     renderFooterKeys();
@@ -1087,7 +1192,13 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       return;
     }
 
-    const cur = list.find((i) => i.id === selectedId) || allActive[0];
+    if (!cur && allActive.length) {
+      diagHeader.textContent = lang === "tr" ? "TEŞHİS" : "DIAGNOSIS";
+      diagMeta.textContent = "";
+      tuiPromptSection.style.display = "none";
+      diagBody.textContent = lang === "tr" ? "Eşleşme yok. Filtreyi değiştir." : "No matches. Adjust the filter.";
+      return;
+    }
     if (!cur) {
       diagHeader.textContent = lang === "tr" ? "TEŞHİS" : "DIAGNOSIS";
       diagMeta.textContent = "";
@@ -1115,25 +1226,32 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     const titleBase = lang === "tr" ? "TEŞHİS" : "DIAGNOSIS";
     diagHeader.innerHTML = `${titleBase} <span class="tui-dim">·</span> <span>${escapeHTML(cur.headerLoc)}</span> <span class="tui-dim">·</span> <span class="sev-dot ${cur.dot}" style="vertical-align:middle;"></span> <span class="tui-dim" style="font-weight:400;">${escapeHTML(cur.sev)}</span>`;
     diagMeta.textContent = zoomed && focusedPane === "diagnosis" ? (lang === "tr" ? "büyütüldü" : "zoomed") : "";
-    tuiPromptSection.style.display = "";
+    tuiPromptSection.style.display = ready ? "" : "none";
     tuiPromptPreview.innerHTML = cur.promptLines.map((l) => `<div>${escapeHTML(l)}</div>`).join("");
 
+    const timing = `<div class="diag-tools-meta">${lang === "tr" ? "İlk" : "First"} ${cur.first} · ${lang === "tr" ? "son" : "last"} ${cur.last} · ${cur.count}</div>`;
     if (cur.state === "analyzing") {
       diagBody.innerHTML = `
+        ${timing}
         <div class="diag-analyzing"><span class="diag-spinner" id="diagLiveSpinner">${SPINNER_FRAMES[spinnerIdx % SPINNER_FRAMES.length]}</span>${lang === "tr" ? "salt-okunur araçlarla inceleniyor..." : "investigating with read-only tools..."}</div>
         <div class="diag-paused-note">read_file · search_code · git_diff · docker_logs</div>
         <div class="diag-heading" style="margin-top:14px;">${lang === "tr" ? "HAM HATA" : "RAW ERROR"}</div>
         <pre class="diag-raw">${escapeHTML(cur.rawError)}</pre>
+        <button type="button" class="diag-paused-btn" id="btnCancelAnalyze">${lang === "tr" ? "analizi iptal et (x)" : "cancel analysis (x)"}</button>
         <button type="button" class="diag-paused-btn" id="btnForceAnalyze">${lang === "tr" ? "şimdi teşhis sonucunu göster (a)" : "show completed diagnosis now (a)"}</button>
       `;
-      const fa = document.getElementById("btnForceAnalyze");
-      if (fa) fa.addEventListener("click", () => analyzeIncident(cur));
+      document.getElementById("btnCancelAnalyze").addEventListener("click", () => handleTUIAction("x"));
+      document.getElementById("btnForceAnalyze").addEventListener("click", () => analyzeIncident(cur));
       return;
     }
 
-    if (cur.state === "cooldown") {
+    if (cur.state === "cooldown" || cur.state === "cancelled") {
+      const note = cur.state === "cancelled"
+        ? (lang === "tr" ? "Analiz iptal edildi" : "Analysis cancelled")
+        : (lang === "tr" ? "Otomatik analiz duraklatıldı (42s)" : "Automatic analysis paused (42s)");
       diagBody.innerHTML = `
-        <div class="diag-paused-note">● ${lang === "tr" ? "otomatik analiz duraklatıldı · cooldown aktif (42s)" : "automatic analysis paused · cooldown active (42s)"}</div>
+        ${timing}
+        <div class="diag-paused-note">● ${note}</div>
         <button type="button" class="diag-paused-btn" id="btnForceAnalyze">${lang === "tr" ? "şimdi incelemek için a tuşuna bas" : "press a to investigate now"}</button>
         <div class="diag-heading" style="margin-top:14px;">${lang === "tr" ? "HAM HATA" : "RAW ERROR"}</div>
         <pre class="diag-raw">${escapeHTML(cur.rawError)}</pre>
@@ -1157,11 +1275,13 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
         <div class="qa"><strong class="v">vigil</strong>${escapeHTML(fuPair[1])}</div>
       </div>` : "";
     diagBody.innerHTML = `
-      <div class="diag-tools-meta">${escapeHTML(cur.toolsMeta)}</div>
-      <div class="diag-heading">${lang === "tr" ? "KOD" : "CODE"}</div>
-      <div class="diag-code-plain">${codeRows}</div>
+      ${timing}
+      <div class="diag-assessment">${lang === "tr" ? "Araç sonuçları ve model kanıtları mevcut" : "Tool results and model evidence available"}</div>
+      <div class="diag-tools-meta">${lang === "tr" ? "Analiz" : "Analysis"} ${cur.analyzed} · ${escapeHTML(cur.toolsMeta)}</div>
       <div class="diag-heading">${lang === "tr" ? "KÖK NEDEN" : "ROOT CAUSE"}</div>
       <div class="diag-root-strong">${escapeHTML(cur.root)}</div>
+      <div class="diag-heading">${lang === "tr" ? "KOD" : "CODE"}</div>
+      <div class="diag-code-plain">${codeRows}</div>
       ${evRows ? `<div class="diag-heading">${lang === "tr" ? "KANITLAR" : "EVIDENCE"}</div>${evRows}` : ""}
       <div class="diag-heading">${lang === "tr" ? "ÖNERİLEN ÇÖZÜM" : "SUGGESTED FIX"}</div>
       <div class="diag-fix">${escapeHTML(cur.fix)}</div>
@@ -1228,7 +1348,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   // Live Braille spinner tick when analyzing incident is visible
   setInterval(() => {
     if (prefersReduced()) return;
-    if (!activeIncidents().some((i) => i.id === selectedId && i.state === "analyzing")) return;
+    if (!activeIncidents().some((i) => i.state === "analyzing")) return;
     spinnerIdx = (spinnerIdx + 1) % SPINNER_FRAMES.length;
     const f = SPINNER_FRAMES[spinnerIdx];
     const sp = document.getElementById("diagLiveSpinner");
@@ -1249,16 +1369,24 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       renderCockpit();
     }
   });
-  document.getElementById("btnCopyFull").addEventListener("click", () => {
-    const cur = INCIDENTS.find((i) => i.id === selectedId) || activeIncidents()[0];
+  document.getElementById("btnCopyFull").addEventListener("click", async () => {
+    const cur = filteredIncidents().find((i) => i.id === selectedId && i.state === "diagnosed");
     if (!cur) return;
-    copyText(cur.fullPrompt);
+    if (!await copyText(cur.fullPrompt)) return;
+    if (previewOpen && selectedId === cur.id) {
+      previewOpen = false;
+      renderCockpit();
+    }
     flashTUI(lang === "tr" ? "✓ tam prompt panoya kopyalandı" : "✓ copied full prompt", true);
   });
-  document.getElementById("btnCopyCompact").addEventListener("click", () => {
-    const cur = INCIDENTS.find((i) => i.id === selectedId) || activeIncidents()[0];
+  document.getElementById("btnCopyCompact").addEventListener("click", async () => {
+    const cur = filteredIncidents().find((i) => i.id === selectedId && i.state === "diagnosed");
     if (!cur) return;
-    copyText(cur.compactPrompt);
+    if (!await copyText(cur.compactPrompt)) return;
+    if (previewOpen && selectedId === cur.id) {
+      previewOpen = false;
+      renderCockpit();
+    }
     flashTUI(lang === "tr" ? "✓ kısa prompt kopyalandı" : "✓ copied compact prompt", true);
   });
   btnPreview.addEventListener("click", () => {
@@ -1273,6 +1401,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     previewOpen = false;
     focusedPane = "diagnosis";
     renderCockpit();
+    if (followUpOpen) diagBody.scrollTop = diagBody.scrollHeight;
   });
   renderCockpit();
 
@@ -1385,7 +1514,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   const baDivider = document.getElementById("baDivider");
   const baHandle = document.getElementById("baHandle");
   function updateBA(val) {
-    baAfter.style.clipPath = `inset(0 0 0 ${val}%)`;
+    baAfter.style.setProperty("--split", val + "%");
     baDivider.style.left = `clamp(0.5px, ${val}%, calc(100% - 0.5px))`;
     baHandle.style.left = `clamp(18px, ${val}%, calc(100% - 18px))`;
   }
@@ -1430,7 +1559,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   }
 
   function videoDuration() {
-    return demoVideo && Number.isFinite(demoVideo.duration) && demoVideo.duration > 0 ? demoVideo.duration : 31.83;
+    return demoVideo && Number.isFinite(demoVideo.duration) && demoVideo.duration > 0 ? demoVideo.duration : 32;
   }
 
   function updateWalkthroughCaption(t) {
@@ -1605,6 +1734,10 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   }, 2800);
 
   // Provider tabs
+  function updateProviderNote() {
+    const provider = document.querySelector("[data-prov].active").dataset.prov;
+    document.getElementById("provNote").textContent = I18N[lang]["provider." + provider];
+  }
   const provSnippet = document.getElementById("provSnippet");
   document.querySelectorAll("#provTabs button").forEach((b) => {
     b.addEventListener("click", () => {
@@ -1615,6 +1748,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       b.classList.add("active");
       b.setAttribute("aria-selected", "true");
       provSnippet.textContent = PROVIDER_SNIPPETS[b.dataset.prov];
+      updateProviderNote();
     });
   });
 
@@ -1645,6 +1779,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       const k = btn.dataset.k;
       btn.addEventListener("click", () => renderKeyDetail(k));
       btn.addEventListener("mouseenter", () => renderKeyDetail(k));
+      btn.addEventListener("focus", () => renderKeyDetail(k));
     });
   }
 
@@ -1672,7 +1807,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
 
   // Global contextual keyboard listener: controls Hero TUI when visible, or Keycap Map when in #keys
   const heroCockpit = document.getElementById("heroCockpit");
-  window.addEventListener("keydown", (e) => {
+  heroCockpit.addEventListener("keydown", (e) => {
     const tag = (e.target && e.target.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "C") {
@@ -1684,9 +1819,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       return;
     }
 
-    const r = heroCockpit ? heroCockpit.getBoundingClientRect() : null;
-    const cockpitInView = r && r.top < window.innerHeight * 0.8 && r.bottom > 120;
-    if (cockpitInView) {
+    {
       const list = filteredIncidents();
       if (e.key === "Escape") {
         if (helpOpen) { helpOpen = false; renderCockpit(); return; }
@@ -1694,10 +1827,10 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
         if (zoomed) { zoomed = false; syncPaneChrome(); return; }
         if (serviceFilter) { serviceFilter = ""; renderCockpit(); return; }
       }
-      if (e.key === "Tab") {
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         e.preventDefault();
         const order = ["incidents", "stream", "diagnosis"];
-        const dir = e.shiftKey ? -1 : 1;
+        const dir = e.key === "ArrowLeft" ? -1 : 1;
         setFocusPane(order[(order.indexOf(focusedPane) + dir + order.length) % order.length]);
         return;
       }
@@ -1717,18 +1850,10 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
         renderCockpit();
         return;
       }
-      if (e.key === "j" && list.length) {
-        const idx = list.findIndex((i) => i.id === selectedId);
-        selectedId = list[(idx + 1) % list.length].id;
-        previewOpen = false;
-        renderCockpit();
-        return;
-      }
-      if (e.key === "k" && list.length) {
-        const idx = list.findIndex((i) => i.id === selectedId);
-        selectedId = list[(idx - 1 + list.length) % list.length].id;
-        previewOpen = false;
-        renderCockpit();
+      if (["j", "k", "ArrowUp", "ArrowDown"].includes(e.key)) {
+        e.preventDefault();
+        const pane = focusedPane === "stream" ? streamEl : diagBody.querySelector(".diag-pre") || diagBody;
+        pane.scrollBy(0, ["j", "ArrowDown"].includes(e.key) ? 48 : -48);
         return;
       }
       if (e.key === "/") {
@@ -1767,8 +1892,8 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
         cycleServiceFilter();
         return;
       }
-      if (e.key === "d") {
-        resolveSelected();
+      if (["d", "U", "x"].includes(e.key)) {
+        handleTUIAction(e.key);
         return;
       }
       if (e.key === "l") {

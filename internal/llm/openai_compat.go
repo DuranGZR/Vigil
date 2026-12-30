@@ -33,10 +33,12 @@ func NewOpenAICompatClient(baseURL string, apiKey config.Secret, httpClient *htt
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: defaultHTTPTimeout}
 	}
+	client := *httpClient
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &OpenAICompatClient{
 		baseURL:    strings.TrimRight(strings.TrimSpace(baseURL), "/"),
 		apiKey:     apiKey,
-		httpClient: httpClient,
+		httpClient: &client,
 	}
 }
 
@@ -169,7 +171,7 @@ func (c *OpenAICompatClient) doOnce(ctx context.Context, endpoint string, payloa
 		return Response{}, false, fmt.Errorf("read llm response: %w", err)
 	}
 
-	if httpResp.StatusCode >= 400 {
+	if httpResp.StatusCode >= 300 {
 		retryable := httpResp.StatusCode == http.StatusTooManyRequests ||
 			httpResp.StatusCode == http.StatusBadGateway ||
 			httpResp.StatusCode == http.StatusServiceUnavailable

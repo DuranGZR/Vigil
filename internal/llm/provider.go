@@ -41,6 +41,7 @@ type Request struct {
 
 // Usage captures token accounting reported by the provider.
 type Usage struct {
+	Incomplete       bool
 	PromptTokens     int
 	CompletionTokens int
 	TotalTokens      int

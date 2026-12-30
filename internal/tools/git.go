@@ -49,11 +49,13 @@ func registerGitTool(reg *Registry, pol *redact.Policy) {
 }
 
 func runGitDiff(ctx context.Context, pol *redact.Policy, args gitDiffArgs) (string, error) {
-	cmdArgs := []string{"-C", pol.RootDir(), "diff", "--no-color", "--stat", "--patch"}
+	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
+	defer cancel()
+	base := []string{"--literal-pathspecs", "-C", pol.RootDir(), "diff", "--relative", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color"}
 	if args.Staged {
-		cmdArgs = append(cmdArgs, "--cached")
+		base = append(base, "--cached")
 	}
-
+	scope := "."
 	if strings.TrimSpace(args.Path) != "" {
 		validated, err := pol.ValidatePath(args.Path)
 		if err != nil {
@@ -61,37 +63,60 @@ func runGitDiff(ctx context.Context, pol *redact.Policy, args gitDiffArgs) (stri
 		}
 		rel, err := filepath.Rel(pol.RootDir(), validated)
 		if err != nil {
-			return "", fmt.Errorf("relative path failed: %w", err)
+			return "", err
 		}
-		cmdArgs = append(cmdArgs, "--", filepath.ToSlash(rel))
+		scope = filepath.ToSlash(rel)
 	}
-
-	tctx, cancel := context.WithTimeout(ctx, gitTimeout)
-	defer cancel()
-
-	cmd := exec.CommandContext(tctx, "git", cmdArgs...)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	err := cmd.Run()
+	names, err := gitOutput(ctx, append(base, "--name-only", "-z", "--", scope), 1<<20)
 	if err != nil {
-		errText := strings.TrimSpace(stderr.String())
-		if strings.Contains(strings.ToLower(errText), "not a git repository") {
-			return "Project root is not a git repository.", nil
-		}
-		if tctx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("git diff timed out after %s", gitTimeout)
-		}
-		if errText != "" {
-			return "", fmt.Errorf("git diff failed: %s", errText)
-		}
-		return "", fmt.Errorf("git diff failed: %w", err)
+		return "", err
 	}
+	paths := []string{}
+	size := 0
+	for _, name := range strings.Split(names, "\x00") {
+		if name == "" {
+			continue
+		}
+		if _, err := pol.ValidatePath(name); err != nil {
+			continue
+		}
+		size += len(name) + 3
+		if size > 12000 {
+			return "", fmt.Errorf("large diff: select a single file")
+		}
+		paths = append(paths, name)
+	}
+	if len(paths) == 0 {
+		return "No permitted changes found.", nil
+	}
+	return gitOutput(ctx, append(append(base, "--stat", "--patch", "--"), paths...), 64<<10)
+}
 
-	out := strings.TrimSpace(stdout.String())
-	if out == "" {
-		return "No uncommitted git changes found.", nil
+type limitedBuffer struct {
+	buf   bytes.Buffer
+	limit int
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	n := min(len(p), b.limit-b.buf.Len())
+	_, _ = b.buf.Write(p[:n])
+	if n < len(p) {
+		return n, fmt.Errorf("diff exceeds output limit")
 	}
-	return out, nil
+	return n, nil
+}
+func gitOutput(ctx context.Context, args []string, limit int) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	out := &limitedBuffer{limit: limit}
+	cmd.Stdout = out
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if out.buf.Len() == limit {
+			return "", fmt.Errorf("large Git output: narrow the file selection")
+		}
+		return "", fmt.Errorf("git diff unavailable: %w", err)
+	}
+	return out.buf.String(), nil
 }

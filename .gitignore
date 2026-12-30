@@ -17,3 +17,6 @@ Thumbs.db
 
 # Vigil local diagnosis history
 .vigil/
+
+# Optional browser and demo tooling
+/scripts/node_modules/

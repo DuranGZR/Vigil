@@ -6,32 +6,36 @@
 
 <p>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-09090b?style=flat-square&amp;labelColor=18181b" /></a>
-  <img alt="Version: v1.2.0" src="https://img.shields.io/badge/version-v1.2.0-10b981?style=flat-square&amp;labelColor=18181b" />
+  <img alt="Version: v1.3.0" src="https://img.shields.io/badge/version-v1.3.0-10b981?style=flat-square&amp;labelColor=18181b" />
   <a href="https://github.com/DuranGZR/Vigil/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/DuranGZR/Vigil/ci.yml?branch=main&amp;style=flat-square&amp;label=ci&amp;labelColor=18181b" /></a>
   <img alt="Go: 1.26+" src="https://img.shields.io/badge/go-1.26+-a1a1aa?style=flat-square&amp;labelColor=18181b" />
   <img alt="Mode: Read-Only" src="https://img.shields.io/badge/tools-read--only-e11d48?style=flat-square&amp;labelColor=18181b" />
   <img alt="Platform: Windows · macOS · Linux" src="https://img.shields.io/badge/platform-win%20%7C%20mac%20%7C%20linux-71717a?style=flat-square&amp;labelColor=18181b" />
 </p>
 
-<p>
-  <a href="https://durangzr.github.io/Vigil/">Showcase</a> ·
-  <a href="#visual-tour">Tour</a> ·
-  <a href="#features">Features</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="#quickstart">Quickstart</a> ·
-  <a href="#security">Security</a> ·
-  <a href="#keybindings">Keybindings</a>
-</p>
+**Vigil** groups repeated Docker errors, investigates likely causes with read-only tools and puts a fix prompt on your clipboard. Watching logs uses zero model tokens. Analysis and follow-up questions can use your provider’s quota.
 
-<br />
+[Quickstart](#quickstart) · [Interactive demo](https://durangzr.github.io/Vigil/) · [Docker example](#try-a-real-checkout) · [Providers](#providers-and-cost) · [Security](#security) · [Controls](#keybindings) · [Türkçe](README.tr.md) · [Changelog](CHANGELOG.md)
 
-<img src="docs/assets/demo.gif" alt="vigil live Docker log watchdog &amp; read-only AI detective demo" width="960" />
+<img src="docs/assets/demo.gif" alt="vigil groups four checkout errors, identifies a missing promotion guard and copies a fix prompt" width="960" />
 <br />
-<sub>Live TUI capture: <b>Container Picker</b> → <b>0 tokens idle</b> → <code>TypeError ×4</code> dedup → read-only root cause → <code>[p]</code> preview → <code>[y]</code> copy AI Fix Prompt.</sub>
+<sub>Vigil TUI with sample data · <b>Container Picker</b> → <b>0 tokens idle</b> → <code>TypeError ×4</code> dedup → read-only root cause → <code>[p]</code> preview → <code>[y]</code> copy AI Fix Prompt.</sub>
 
 </div>
 
-<br />
+## Quickstart
+
+Start Docker and run these commands from a project folder with a running container. Use Go 1.26+ with its binary directory on your PATH, or extract the [Windows x64 release](https://github.com/DuranGZR/Vigil/releases/tag/v1.3.0) to a directory on your PATH and skip the first command.
+
+```sh
+go install github.com/DuranGZR/Vigil/cmd/vigil@v1.3.0
+vigil init
+vigil
+```
+
+Select a Compose project or container and press **Enter**. With no provider configured you can still monitor logs. For AI, choose a provider in the wizard and review [what it receives](#security).
+
+**First incident** · Inspect the highlighted line, press **p** to preview the Markdown, then **y** to copy it. Paste it into Cursor, Claude Code, Codex or another editor and review the proposed patch. Vigil does not apply it.
 
 ## Why vigil?
 
@@ -41,12 +45,27 @@
 |---|---|---|
 | **Idle cost** | Manual scrolling | Live stream · **0 LLM tokens** |
 | **Crash loops** | Walls of duplicate noise | SHA-256 dedup (`×N`), cooldown, circuit breaker, `.vigilignore` |
-| **Root cause** | Manually grep files & diffs | 5-step read-only loop (`read_file`, `search_code`, `git_diff`, `docker_logs`, `docker_inspect`) |
+| **Root cause** | Manually grep files & diffs | Up to 4 tool rounds plus optional synthesis (`read_file`, `search_code`, `git_diff`, `docker_logs`, `docker_inspect`) |
 | **Agent handoff** | Write context by hand | Press **`[y]`** (full) or **`[Y]`** (4-line compact) |
-| **Safety** | Easy to leak `.env` keys | `redact.Scrub`, `.env*` / `*.pem` / symlink blocking |
-| **After exit** | Context lost | Redacted Markdown saved under `.vigil/history/` |
+| **Safety** | Raw output | `redact.Scrub`, `.env*` / `*.pem` / symlink blocking |
+| **After exit** | No diagnosis report | Redacted Markdown saved under `.vigil/history/` |
 
----
+## Try a real checkout
+
+The [example](examples/shop-api) runs a single Node service without published ports or container networking. It reads the mounted source without modifying it. Docker needs network access for the initial image pull.
+
+```sh
+git clone --branch v1.3.0 --depth 1 https://github.com/DuranGZR/Vigil.git
+cd Vigil/examples/shop-api
+docker compose up -d
+vigil -c vigil-shop --src . --read-only
+```
+
+A member pays 129. A guest has no promotion, so [line 42](examples/shop-api/src/orders.ts#L42) reads `discount` from an undefined value. Four attempts repeat every minute. Wait for the next cycle or press **h** to scan recent logs. This can trigger AI analysis, even in read-only mode.
+
+To verify a fix, replace `cart.promo.discount` with `(cart.promo?.discount ?? 0)` in your checkout, restart the example with `docker compose restart api` and check `docker compose logs --since 10s api` after a few seconds. Expect 129 and 139. Press **q** to leave Vigil and run `docker compose down` in the example folder.
+
+The walkthrough uses the same failure with simulated services, timings, model output and token counts. Your diagnosis depends on the model and available evidence.
 
 ## Visual Tour
 
@@ -70,35 +89,25 @@
 </table>
 
 <details>
-<summary><strong>Preview a real <code>[y]</code> AI Fix Prompt output</strong></summary>
+<summary>Example fix prompt · excerpt</summary>
 
 ```markdown
 # Fix Docker Runtime Error (detected by vigil)
 
 - **Service:** `api`
-- **Severity:** `ERROR`
-- **Occurrences:** ×4 [SPIKE]
 - **Location:** `src/orders.ts:42`
-- **Related files:** `src/routes/checkout.ts:19`
+- **Occurrences:** ×4 [SPIKE]
 
 ## Root Cause
-checkoutHandler() passes req.body.cart straight to calculateTotal() after a recent
-refactor in git_diff removed the empty-cart guard.
 
-## Code Context (src/orders.ts)
-  41 | const shipping = subtotal > 500 ? 0 : 39
->>> 42 | const finalTotal = subtotal + shipping - cart.promo.discount
-  43 | return Math.max(0, finalTotal)
+When a cart has no promotion, cart.promo is undefined. Line 42 reads its discount without a guard.
 
-## Fix & Verification Instructions
-1. Guard optional promo access with `cart.promo?.discount ?? 0`.
-2. Return HTTP 400 for missing cart in `src/routes/checkout.ts:19`.
-3. Run: `npm test -- orders.spec.ts`
+## Suggested Direction
+
+Subtract (cart.promo?.discount ?? 0). Test both cart types.
 ```
 
 </details>
-
----
 
 ## Features
 
@@ -106,11 +115,11 @@ refactor in git_diff removed the empty-cart guard.
   <tr>
     <td width="50%" valign="top">
       <strong>0-Token Watchdog</strong><br />
-      Direct Docker SDK stream, ANSI stripping, TTY &amp; mux demux, instant <code>CloseOnCancel</code>, auto-reconnect on Compose rebuild, and 0-token initial tail preview.
+      Direct Docker SDK stream, ANSI stripping, TTY &amp; mux demux, auto-reconnect on Compose rebuild, and 0-token initial tail preview.
     </td>
     <td width="50%" valign="top">
       <strong>Read-Only AI Diagnostic Agent</strong><br />
-      Bounded 5-step tool calling across host files, <code>git diff</code>, sibling logs, and container state with WSL2 mount translation.
+      Up to four tool rounds and one optional synthesis across host files, <code>git diff</code>, sibling logs, and container state with WSL2 mount translation.
     </td>
   </tr>
   <tr>
@@ -129,102 +138,73 @@ refactor in git_diff removed the empty-cart guard.
       Masks API keys, JWTs, Bearer tokens, URL passwords &amp; PEM blocks; blocks <code>.env*</code>, keys, <code>..</code> traversal &amp; symlinks.
     </td>
     <td width="50%" valign="top">
-      <strong>Any LLM · Persistent History</strong><br />
+      <strong>Model providers and history</strong><br />
       Gemini AI Studio, offline keyless Ollama, OpenAI, or OpenRouter; redacted reports saved under <code>.vigil/history/</code>.
     </td>
   </tr>
 </table>
 
----
+## Providers and cost
 
-## Architecture
+Run `vigil init` and select a row below. To configure manually, put the URL, model and key together in one settings file. Replace the model if your account does not offer it.
 
-```mermaid
-flowchart LR
-    D["Docker Engine SDK"] --> W["Watchdog (0 tokens)"]
-    W --> A["Detect, Dedup & Sparkline"]
-    A --> I["Read-Only AI Agent (5 Tools)"]
-    I --> R["Secret Redaction & Policy"]
-    R --> O["[y] Fix Prompt · Toast · .vigil/history"]
-```
+| Provider | Processing | VIGIL_BASE_URL | VIGIL_MODEL | Prerequisite |
+|---|---|---|---|---|
+| Gemini | Cloud | Default | `gemini-flash-lite-latest` | [AI Studio](https://aistudio.google.com/apikey) · `GEMINI_API_KEY` |
+| Ollama | Local | `http://localhost:11434/v1` | `qwen2.5-coder:3b` | Start Ollama and run `ollama pull qwen2.5-coder:3b` |
+| OpenAI | Cloud | `https://api.openai.com/v1` | `gpt-4o-mini` | `VIGIL_API_KEY` with model access |
+| OpenRouter | Cloud | `https://openrouter.ai/api/v1` | `anthropic/claude-3.5-sonnet` | `VIGIL_API_KEY` and an available model ID |
 
-<details>
-<summary><strong>Repository layout</strong></summary>
+Detection is local. Automatic analysis defaults to five incidents per minute and a 60-second cooldown per signature. Each investigation can make multiple requests. Provider pricing and quotas apply. A **+** on the token total means some usage was unreported.
 
-```text
-cmd/vigil/           CLI entrypoint (vigil, list, history, version), .env fallback loader, graceful shutdown
-internal/config/     Validated env/flag configuration with Secret redaction wrapper
-internal/redact/     Secret scrubber & root-scoped path policy (.env*, keys, traversal, symlinks)
-internal/docker/     Official Docker SDK wrapper, compose grouping, WSL2 mount translation, stream, stats, restart
-internal/detect/     ANSI stripping, stacktrace assembler, SHA-256 dedup, cooldown, circuit breaker, .vigilignore, sparkline
-internal/tools/      Read-only detective tools (scoped fs, git diff, sibling docker logs, inspect with CPU/RAM)
-internal/llm/        Provider-agnostic OpenAI-compatible client (Gemini / Ollama / OpenAI / OpenRouter)
-internal/agent/      Read-only tool-calling AI agent loop, follow-up Q&A & Markdown Fix Prompt builders
-internal/history/    Redacted Markdown diagnosis persistence under .vigil/history/
-internal/notify/     Fail-open Windows WinRT Toast, hidden-window UTF-8 clipboard, terminal bell & mute toggle
-internal/tui/        Obsidian Minimal Bubble Tea + Lipgloss cockpit (picker, 2-panel live view, prompt preview, filter)
-web/                 Bilingual (EN/TR) Swiss Editorial Blueprint showcase site (GitHub Pages ready)
-docs/assets/         Custom SVG banner, live TUI demo GIF, and verified screenshots
-```
+## Security
 
-</details>
+The provider can receive selected logs, stack traces, source excerpts, Git changes and container metadata. Restrict the source root with `--src`. Redaction can miss secrets. Review exports and reports before sharing. Use local Ollama for local inference.
 
----
+AI tools cannot edit files, execute shell commands or restart services. **R** requires a human confirmation. **--read-only** blocks restarts, history writes and persistent ignore changes. It still allows model requests. Docker access itself is privileged. See [SECURITY.md](SECURITY.md) for the policy and release verification.
 
-## Quickstart
+## Keybindings
 
-### 1. Install
+| Primary | Action | Layout & Utility | Action |
+|---|---|---|---|
+| `y` / `Y` | Copy full / compact AI Fix Prompt | `Tab` / `S-Tab` | Switch focused pane |
+| `p` | Toggle scrollable prompt preview | `←/→` / `Shift+Wheel` | Pan long lines horizontally |
+| `?` | Ask inline follow-up question | `z` / double-click title | Zoom single pane (`Esc` restores) |
+| `o` | Open `file:line` in editor (`VIGIL_EDITOR` / `cursor` / `code`) | Drag border / `=` | Resize splitters / reset layout |
+| `l` | Copy last 50 visible stream logs (redacted) | `End` / `G` | Jump paused `STREAM` back to live |
+| `d` / `D` | Remove selected / clear all when unfiltered | `s` | Cycle service filter (`all → svc`) |
+| `i` / `u` | Ignore to `.vigilignore` / manage muted rules | `/` | Live text filter (`Esc` clears) |
+| `a` / `h` | Re-analyze / scan last 5 minutes | `R` / `c` / `m` | Restart (`y/n`) / switch / mute alerts |
+| `x` / `U` | Cancel analysis / undo last removal | `j` / `k` | Scroll down / up |
+| `H` / `F1` | Open shortcuts & mouse guide | `q` | Quit cleanly |
 
-```sh
-# Go install
-go install github.com/DuranGZR/Vigil/cmd/vigil@latest
+## Monitoring and recovery
 
-# Or build from source
-git clone https://github.com/DuranGZR/Vigil
-cd Vigil
-go build -o bin/vigil.exe ./cmd/vigil   # or: make build
-```
+- In the target picker, press / to search, Enter to finish the search and Enter again to attach. Esc clears the filter. Use s to switch source access. After c, the next target defaults to Docker-only context with no project history or project rules. The model may still receive Docker logs. Check the provider before connecting.
+- R requires a visible incident and an exact current container ID. Check the short ID and name before confirming. Rebuilding a container cancels pending confirmation. An obsolete ID cannot be restarted from its old incident.
+- Press x to cancel work on an incident. Use a to retry, ? to ask about a completed diagnosis and U to undo the last single dismissal. Interrupted work keeps the previous diagnosis when available.
+- The first alert is local. The automatic analysis budget applies separately. Token counts with + are lower bounds and ? indicates unavailable usage. Each analysis has a 90-second deadline, up to ten tool calls and a 128 KiB message budget per request. Follow-ups use the latest ten previous messages and up to eight calls.
+- h scans up to 200 lines per container from the last five minutes and can trigger AI analysis. The most recent 32,768 timestamped line fingerprints suppress overlap. Identical lines on the same stream with exactly the same timestamp are indistinguishable. Older entries can be counted again after eviction.
+- The session keeps up to 500 incidents, evicting the oldest unselected idle record first. The live log buffer is separate. Sanitized detection lines are capped at 16 KiB. A log snapshot over 8 MiB per container returns an error. Use a terminal of at least 70×20.
 
-Don't have Go installed? Download the pre-built Windows binary (`vigil_vX.Y.Z_windows_amd64.zip` + `checksums.txt`) from [GitHub Releases](https://github.com/DuranGZR/Vigil/releases/latest).
+## Configuration
 
-### 2. Set your key once
+`vigil` reads environment variables in order without overwriting existing values: **process environment** → **project .env under --src (default current directory)** → **OS user config directory / vigil / .env** → **~/.vigil/.env**. CLI overrides win. The init wizard updates provider settings in the OS user config directory and preserves unrelated settings.
 
-Run the interactive wizard — or edit `.env` manually:
-
-```sh
-vigil init
-```
-
-`vigil` reads environment variables in order without overwriting existing values: **process env** → **`.env`** → **`%APPDATA%\vigil\.env`** (Windows) or **`~/.vigil/.env`**.
-
-**Gemini AI Studio (default):** Get a free key at [Google AI Studio (`aistudio.google.com/apikey`)](https://aistudio.google.com/apikey) — or skip keys altogether with local Ollama. For daily always-on watching, **`gemini-flash-lite-latest`** is recommended (fast, compact token usage, generous free-tier quota); pass `--model gemini-3-flash-preview` when you want heavier reasoning.
-
-```env
-GEMINI_API_KEY=AIza...
-VIGIL_MODEL=gemini-flash-lite-latest
-```
-
-**Local Ollama (keyless / offline):**
-
-```env
-VIGIL_BASE_URL=http://localhost:11434/v1
-VIGIL_MODEL=qwen2.5-coder:3b
-```
+For a custom provider, set VIGIL_BASE_URL and VIGIL_API_KEY in the same environment or settings file. A URL override never borrows a key belonging to another endpoint. GEMINI_API_KEY is restricted to the default Gemini endpoint. Use HTTPS for remote endpoints. Plain HTTP is available on localhost or a loopback IP. Set VIGIL_EDITOR in your process environment.
 
 See [`.env.example`](.env.example) for all options.
-
-### 3. Run
 
 ```sh
 vigil                        # Open picker and attach to a Compose project or container
 vigil -c shop-api --src .    # Attach directly with an explicit host source root
-vigil --read-only            # Strict mode: disable [R] restart & local disk writes
+vigil --read-only            # Disable restarts, history and persistent ignores
 vigil list                   # List running Compose groups and standalone containers
 vigil history --src .        # List recent saved reports from .vigil/history/
 vigil version                # Print version and active non-secret config
 ```
 
-#### How source context (`--src`) works
+### How source context (`--src`) works
 
 - **Inside your project folder (`cd my-app && vigil`):** `vigil` automatically uses the current directory as the project root — enabling `read_file`, `search_code`, `git_diff`, `.vigilignore`, and `.vigil/history/`.
 - **From any other directory (`vigil --src /path/to/my-app`):** works identically without `cd`-ing into the project.
@@ -241,7 +221,7 @@ vigil version                # Print version and active non-secret config
 | `-c, --container <name>` | picker | Attach directly to a container or Compose project name |
 | `--model <name>` | `gemini-flash-lite-latest` | Override LLM model (e.g. `gemini-flash-lite-latest`, `gemini-3-flash-preview`, `qwen2.5-coder:3b`) |
 | `--base-url <url>` | Gemini endpoint | Override OpenAI-compatible LLM base URL |
-| `--read-only` | `false` | Strict mode: disable `[R]` container restarts and all local disk writes |
+| `--read-only` | `false` | Disable restarts, history writes and persistent ignores |
 | `--no-toast` | `false` | Disable native desktop toast notifications |
 | `--bell` | `false` | Enable terminal bell on new errors |
 | `--no-history` | `false` | Disable saving Markdown reports under `.vigil/history/` |
@@ -254,80 +234,85 @@ vigil version                # Print version and active non-secret config
 | `VIGIL_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` | OpenAI-compatible endpoint (`http://localhost:11434/v1` for local Ollama) |
 | `VIGIL_MODEL` | `gemini-flash-lite-latest` | Model name sent to the provider |
 | `VIGIL_COOLDOWN_SEC` | `60` | Per-signature deduplication cooldown in seconds |
-| `VIGIL_MAX_ANALYSES_PER_MIN` | `5` | Circuit breaker capping LLM diagnosis calls per minute |
+| `VIGIL_MAX_ANALYSES_PER_MIN` | `5` | Automatic analyses per minute. One analysis can issue several requests |
 | `VIGIL_RING_BUFFER_SIZE` | `500` | Number of recent log lines kept in memory |
 | `VIGIL_TOAST_ENABLED` | `true` | Enable native desktop toast notifications |
 | `VIGIL_BELL_ENABLED` | `false` | Enable terminal bell on new errors |
 | `VIGIL_HISTORY_ENABLED` | `true` | Save redacted Markdown diagnosis reports under `.vigil/history/` |
-| `VIGIL_LOG_LEVEL` | `info` | Structured log level (`debug`, `info`, `warn`, `error`) |
+
 
 #### `.vigilignore` Rules
 
 One rule per line in `<project>/.vigilignore` (`#` lines are comments):
 
 ```text
-sig:9f4a21c8b7e103d2     # Exact error signature hash (added automatically by [i])
-re:ECONNRESET.*health    # Case-insensitive regex matched against error headline
-deprecated warning       # Case-insensitive substring matched against headline or raw block
+# Exact error signature, also added by [i]
+sig:9f4a21c8b7e103d2
+# Case-insensitive regex against the headline
+re:ECONNRESET.*health
+# Case-insensitive substring in headline or raw block
+deprecated warning
 ```
 
 </details>
 
-<details>
-<summary><strong>FAQ: Code vs. infra errors, safety &amp; offline mode</strong></summary>
+## Troubleshooting
 
-- **What if the crash isn't in my source code (Postgres, Redis, OOM, network, missing env)?**
-  The agent inspects sibling `docker_logs` and `docker_inspect` (exit codes, `OOMKilled`, env keys, CPU/RAM/PIDs) alongside 90% / 95% OOM early alerts — no stack trace or host source match is required.
-- **Does `vigil` edit my code or restart containers automatically?**
-  No. The AI only receives 5 strictly read-only tools (`read_file`, `search_code`, `git_diff`, `docker_logs`, `docker_inspect`). `[R]` container restarts require explicit human `y/n` confirmation, and `--read-only` disables restarts and all local disk writes.
-- **Do I need a separate API key per project?**
-  No. Save your key once in `%APPDATA%\vigil\.env` (Windows) or `~/.vigil/.env` (macOS/Linux) and it works from every project folder.
-- **Can I run completely offline with zero external data egress?**
-  Yes. Set `VIGIL_BASE_URL=http://localhost:11434/v1` and `VIGIL_MODEL=qwen2.5-coder:3b` to run against local Ollama with no API key required.
+| Symptom | Check |
+|---|---|
+| Command not found | Add the directory from `go env GOPATH` followed by `/bin` to PATH, or check `go env GOBIN` if set. |
+| Empty picker or Docker error | Run `docker ps` and `vigil list` from the same shell. Check the Docker daemon and socket permissions. |
+| Logs without AI results | Check `vigil version`, run `vigil init` and verify the endpoint, model access and quota. Press **a** to retry. |
+| Local model unavailable | Check `ollama list`, the local server and the exact model name. |
+| Missing code context | Check the displayed root and use **s** in the picker or restart with `--src /path/to/project`. |
+| No saved reports | Check the selected source, write permissions, `--no-history` and `--read-only`. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    D["Docker Engine SDK"] --> W["Watchdog (0 tokens)"]
+    W --> A["Detect, Dedup & Sparkline"]
+    A --> S["Scrub selected context"]
+    S --> I["Read-only AI tools"]
+    A --> L["Local alert"]
+    I --> O["Review diagnosis · copy prompt · optional report"]
+```
+
+<details>
+<summary><strong>Repository layout</strong></summary>
+
+```text
+cmd/vigil/           CLI entrypoint (vigil, list, history, version), .env fallback loader, graceful shutdown
+internal/config/     Validated env/flag configuration with Secret redaction wrapper
+internal/redact/     Secret scrubber & root-scoped path policy (.env*, keys, traversal, symlinks)
+internal/docker/     Official Docker SDK wrapper, compose grouping, WSL2 mount translation, stream, stats, restart
+internal/detect/     ANSI stripping, stacktrace assembler, SHA-256 dedup, cooldown, circuit breaker, .vigilignore, sparkline
+internal/tools/      Read-only detective tools (scoped fs, git diff, sibling docker logs, inspect with CPU/RAM)
+internal/llm/        Provider-agnostic OpenAI-compatible client (Gemini / Ollama / OpenAI / OpenRouter)
+internal/agent/      Read-only tool-calling AI agent loop, follow-up Q&A & Markdown Fix Prompt builders
+internal/history/    Redacted Markdown diagnosis persistence under .vigil/history/
+internal/notify/     Fail-open Windows WinRT Toast, hidden-window UTF-8 clipboard, terminal bell & mute toggle
+internal/tui/        Obsidian Minimal Bubble Tea + Lipgloss cockpit (picker, 3-pane live view, prompt preview, filter)
+web/                 Bilingual (EN/TR) Swiss Editorial Blueprint showcase site (GitHub Pages ready)
+docs/assets/         Custom SVG banner, sample TUI demo GIF, and verified screenshots
+```
 
 </details>
 
----
+## Development
 
-## Keybindings
-
-| Primary | Action | Layout & Utility | Action |
-|---|---|---|---|
-| `y` / `Y` | Copy full / compact AI Fix Prompt | `Tab` / `S-Tab` | Switch focused pane |
-| `p` | Toggle scrollable prompt preview | `←/→` / `Shift+Wheel` | Pan long lines horizontally |
-| `?` | Ask inline follow-up question | `z` / double-click title | Zoom single pane (`Esc` restores) |
-| `o` | Open `file:line` in editor (`VIGIL_EDITOR` / `cursor` / `code`) | Drag border / `=` | Resize splitters / reset layout |
-| `l` | Copy last 50 visible stream logs (redacted) | `End` / `G` | Jump paused `STREAM` back to live |
-| `d` / `D` | Resolve selected / clear all incidents | `s` | Cycle service filter (`all → svc`) |
-| `i` / `u` | Ignore to `.vigilignore` / manage muted rules | `/` | Live text filter (`Esc` clears) |
-| `a` / `h` | Re-analyze / scan last 5 minutes | `R` / `c` / `m` | Restart (`y/n`) / switch / mute alerts |
-| `H` / `F1` | Open shortcuts & mouse guide | `q` | Quit cleanly |
-
----
-
-## Security
-
-- **Read-only AI tools:** The LLM only receives 5 strictly read-only tools (`read_file`, `search_code`, `git_diff`, `docker_logs`, `docker_inspect`) — zero shell, write, or container lifecycle access.
-- **Explicit human actions:** Container restart (`[R]`) is strictly human-triggered with `y/n` confirmation. Pass **`--read-only`** to disable `[R]` restarts and all local file writes (`.vigil/history/` and `.vigilignore`).
-- **Defense-in-depth redaction:** Secrets are scrubbed at ingest, outbound LLM calls, clipboard export, and history writes; `.env*`, `*.pem`, `*.key`, traversal (`../`), and symlink escapes are blocked. For zero external egress, use local keyless Ollama.
-- **Reproducible releases:** Tagged builds and `checksums.txt` are generated publicly by [`.github/workflows/release.yml`](.github/workflows/release.yml).
-
-See [`SECURITY.md`](SECURITY.md) for the full threat model and vulnerability reporting instructions.
-
----
-
-## Quality Gates
+Build from the repository root. Use a C compiler for race tests. The Docker integration test also needs Compose and a local `alpine:latest` image.
 
 ```sh
+go build -o bin/vigil ./cmd/vigil
 gofmt -l .
 go vet ./...
 go test -race -count=1 ./...
-go build -o bin/vigil.exe ./cmd/vigil
+VIGIL_COMPOSE_TEST=1 go test -count=1 ./internal/tui -run TestLiveCompose
 ```
 
-## Showcase Site
-
-A standalone, zero-dependency, bilingual (**EN / TR**) scroll-storytelling showcase site lives in [`web/`](web/) and ships with a ready-to-enable GitHub Pages workflow at [`.github/workflows/pages.yml`](.github/workflows/pages.yml).
+For the bilingual [site](web), see the [demo generator and browser checks](scripts/README.md). For contributions, include reproduction steps, a focused regression test and the commands you ran. Remove credentials and private logs from examples. Report sensitive issues via [the security policy](SECURITY.md).
 
 ## License
 

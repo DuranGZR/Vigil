@@ -78,6 +78,7 @@ func (s Secret) MarshalJSON() ([]byte, error) {
 
 // Config holds validated runtime configuration for vigil.
 type Config struct {
+	KeySource         string        `json:"-"`
 	APIKey            Secret        `json:"api_key"`
 	BaseURL           string        `json:"base_url"`
 	Model             string        `json:"model"`

@@ -75,8 +75,7 @@ func (s *Store) Save(ev detect.ErrorEvent, diag agent.Diagnosis) (string, error)
 		sig = sig[:8]
 	}
 
-	fileName := fmt.Sprintf("%s_%s_%s.md", ts.Format("2006-01-02_15-04-05"), svc, sig)
-	fullPath := filepath.Join(s.dir, fileName)
+	pattern := fmt.Sprintf("%s_%s_%s_*.md", ts.Format("2006-01-02_15-04-05.000000000"), svc, sig)
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", redact.Scrub(nonEmpty(diag.Summary, ev.Headline)))
@@ -127,8 +126,19 @@ func (s *Store) Save(ev detect.ErrorEvent, diag agent.Diagnosis) (string, error)
 		b.WriteString("\n```\n")
 	}
 
-	if err := os.WriteFile(fullPath, []byte(b.String()), 0o600); err != nil {
-		return "", fmt.Errorf("write history report %q: %w", fullPath, err)
+	f, err := os.CreateTemp(s.dir, pattern)
+	if err != nil {
+		return "", err
+	}
+	fullPath := f.Name()
+	_, err = f.WriteString(redact.Scrub(b.String()))
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(fullPath)
+		return "", err
 	}
 	return fullPath, nil
 }

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -71,6 +72,11 @@ const (
 
 // Incident bundles a deduplicated error event with its AI diagnosis, sparkline activity, and follow-up Q&A history.
 type Incident struct {
+	request       uint64
+	cancel        context.CancelFunc
+	question      bool
+	firstSeen     time.Time
+	peakMem       float64
 	Event         detect.ErrorEvent
 	Count         int
 	State         IncidentState
@@ -103,45 +109,64 @@ type AppModel struct {
 	notifier     *notify.Dispatcher
 	clipboard    notify.Clipboard
 	historyStore *history.Store
+	saves        sync.WaitGroup
+	saveErrors   chan error
 	ignoreList   *detect.IgnoreList
+	ignoreErr    error
+	confirmClear bool
 	sourceRoot   string
 	autoTarget   string
 	readOnly     bool
 
 	parentCtx    context.Context
 	parentCancel context.CancelFunc
+	watchStart   time.Time
 	watchCtx     context.Context
 	watchCancel  context.CancelFunc
 
-	mode      screenMode
-	width     int
-	height    int
-	targets   []docker.Target
-	pickerIdx int
-	pickerErr string
+	mode           screenMode
+	width          int
+	height         int
+	targets        []docker.Target
+	pickerIdx      int
+	allTargets     []docker.Target
+	searching      bool
+	search         string
+	loading        bool
+	pickerNote     string
+	configuredRoot string
+	logsOnly       bool
+	undo           *Incident
+	pickerErr      string
 
 	activeTarget *docker.Target
-	investigator *agent.Investigator
+	nextRequest  uint64
 	assembler    *detect.Assembler
 	gate         *detect.Gate
 	logRing      *detect.RingBuffer[string]
 
-	streamLines    <-chan docker.LogLine
-	streamErrs     <-chan error
+	streams        map[string]*logSource
 	streamEvents   <-chan docker.LifecycleEvent
+	eventErrors    <-chan error
+	retryDelay     time.Duration
+	retryPending   bool
+	lastLog        map[string]time.Time
+	replay         replayCache
+	historyBusy    bool
 	streamErr      string
 	sessionID      uint64
 	linesSeen      int
 	analyzingCount int
 	totalTokens    int
+	usageUnknown   bool
 
 	incidents   []*Incident
 	sigIndex    map[string]int
 	selectedIdx int
 
-	followUpOpen    bool
-	followUpLoading bool
-	followUpInput   textinput.Model
+	followUpOpen bool
+
+	followUpInput textinput.Model
 
 	promptPreviewOpen bool
 	promptScroll      int
@@ -189,29 +214,20 @@ type (
 		targets []docker.Target
 		err     error
 	}
-	logLineMsg struct {
-		sessionID uint64
-		line      docker.LogLine
-	}
 	lifecycleMsg struct {
 		sessionID uint64
 		ev        docker.LifecycleEvent
 	}
-	streamErrMsg struct {
-		sessionID uint64
-		err       error
-	}
-	streamClosedMsg struct {
-		sessionID uint64
-	}
 	flushTickMsg time.Time
 	diagnosisMsg struct {
+		request   uint64
 		sessionID uint64
 		signature string
 		diag      agent.Diagnosis
 		err       error
 	}
 	followUpMsg struct {
+		request   uint64
 		sessionID uint64
 		signature string
 		answer    string
@@ -224,6 +240,7 @@ type (
 	}
 	clearFlashMsg struct{}
 	historyMsg    struct {
+		failed    int
 		sessionID uint64
 		lines     []docker.LogLine
 		err       error
@@ -277,12 +294,11 @@ func NewAppModel(parentCtx context.Context, opts Options) *AppModel {
 		clip = notify.NewSystemClipboard()
 	}
 
+	var ignoreErr error
 	il := opts.IgnoreList
 	if il == nil {
 		if strings.TrimSpace(opts.SourceRoot) != "" {
-			if loaded, err := detect.LoadIgnoreFile(filepath.Join(opts.SourceRoot, detect.IgnoreFileName)); err == nil {
-				il = loaded
-			}
+			il, ignoreErr = detect.LoadIgnoreFile(filepath.Join(opts.SourceRoot, detect.IgnoreFileName))
 		}
 		if il == nil {
 			il = detect.NewIgnoreList("")
@@ -297,14 +313,14 @@ func NewAppModel(parentCtx context.Context, opts Options) *AppModel {
 	}
 
 	return &AppModel{
-		cfg:           opts.Config,
-		dockerCli:     opts.Docker,
-		provider:      opts.Provider,
-		notifier:      opts.Notifier,
-		clipboard:     clip,
-		historyStore:  hs,
-		ignoreList:    il,
-		sourceRoot:    opts.SourceRoot,
+		cfg:          opts.Config,
+		dockerCli:    opts.Docker,
+		provider:     opts.Provider,
+		notifier:     opts.Notifier,
+		clipboard:    clip,
+		historyStore: hs, saveErrors: make(chan error, 1),
+		ignoreList: il, ignoreErr: ignoreErr,
+		sourceRoot: opts.SourceRoot, configuredRoot: opts.SourceRoot,
 		autoTarget:    strings.TrimSpace(opts.InitialTarget),
 		readOnly:      opts.ReadOnly,
 		parentCtx:     ctx,
@@ -344,13 +360,19 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case targetsLoadedMsg:
+		if m.mode != modePicker {
+			return m, nil
+		}
+		m.loading = false
 		if msg.err != nil {
 			m.pickerErr = msg.err.Error()
 			m.targets = nil
+			m.allTargets = nil
 			return m, nil
 		}
 		m.pickerErr = ""
-		m.targets = msg.targets
+		m.allTargets = msg.targets
+		m.filterTargets()
 		if m.pickerIdx >= len(m.targets) {
 			m.pickerIdx = 0
 		}
@@ -362,30 +384,45 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, m.attachTarget(t)
 				}
 			}
+			m.pickerNote = "Not found: " + m.autoTarget + " · choose another target"
 			m.autoTarget = ""
 		}
 		return m, nil
 
-	case logLineMsg:
-		if msg.sessionID != m.sessionID {
+	case streamBatch:
+		return m, m.handleStream(msg)
+	case retryTarget:
+		if msg.sid != m.sessionID || m.activeTarget == nil {
 			return m, nil
 		}
-		cmds := []tea.Cmd{waitForLogLine(m.sessionID, m.streamLines, m.streamErrs)}
-		m.ingestLogLine(msg.line, &cmds)
-		return m, tea.Batch(cmds...)
-
+		m.retryPending = false
+		return m, m.refreshTargetStreamsCmd(m.sessionID, m.activeTarget.Kind, m.activeTarget.Name, "events")
+	case eventsLost:
+		if msg.sid != m.sessionID {
+			return m, nil
+		}
+		return m, m.retryTarget(msg.reason)
 	case initialTailMsg:
 		if msg.sessionID != m.sessionID {
 			return m, nil
 		}
 		// Seed STREAM preview strictly at 0 tokens (do not feed into error assembler).
+		live := m.logRing.Snapshot()
+		m.logRing = detect.NewRingBuffer[string](m.cfg.RingBufferSize)
+		sort.SliceStable(msg.lines, func(i, j int) bool { return msg.lines[i].Timestamp.Before(msg.lines[j].Timestamp) })
 		for _, l := range msg.lines {
+			if !l.Timestamp.IsZero() && !l.Timestamp.Before(m.watchStart) {
+				continue
+			}
 			cleanMsg := redact.Scrub(detect.StripANSI(l.Message))
 			display := cleanMsg
 			if l.Service != "" {
 				display = fmt.Sprintf("[%s] %s", l.Service, cleanMsg)
 			}
-			m.pushStreamLine(display)
+			m.logRing.Push(display)
+		}
+		for _, line := range live {
+			m.logRing.Push(line)
 		}
 		return m, nil
 
@@ -394,7 +431,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.err != nil || len(msg.target.Containers) == 0 {
-			return m, nil
+			return m, m.retryTarget("target unavailable")
 		}
 		return m, m.rebindTargetStreams(msg.target, msg.service)
 
@@ -402,13 +439,15 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.sessionID != m.sessionID {
 			return m, nil
 		}
-		cmds := []tea.Cmd{waitForEvent(m.sessionID, m.streamEvents)}
+		m.retryDelay = 0
+		cmds := []tea.Cmd{waitForEvent(m.sessionID, m.streamEvents, m.eventErrors)}
 		if m.containerUp == nil {
 			m.containerUp = make(map[string]bool)
 		}
 		switch msg.ev.Action {
 		case "die", "stop", "kill", "oom":
 			m.containerUp[msg.ev.ContainerID] = false
+			delete(m.statsByID, msg.ev.ContainerID)
 		case "start", "restart":
 			wasUp, known := m.containerUp[msg.ev.ContainerID]
 			m.containerUp[msg.ev.ContainerID] = true
@@ -434,13 +473,17 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		if msg.ev.Action == "oom" || (msg.ev.Action == "die" && msg.ev.ExitCode != "" && msg.ev.ExitCode != "0") {
+			svc := msg.ev.ComposeService
+			if svc == "" {
+				svc = msg.ev.ContainerName
+			}
 			headline := fmt.Sprintf("Container %s %s (exit=%s)", msg.ev.ContainerName, msg.ev.Action, msg.ev.ExitCode)
 			ev := detect.ErrorEvent{
 				ID:            fmt.Sprintf("lc-%d", time.Now().UnixNano()),
 				Signature:     detect.Signature(msg.ev.ContainerName, "lifecycle-"+msg.ev.Action+"-"+msg.ev.ExitCode),
 				ContainerID:   msg.ev.ContainerID,
 				ContainerName: msg.ev.ContainerName,
-				Service:       msg.ev.ContainerName,
+				Service:       svc,
 				Severity:      detect.SeverityFatal,
 				Headline:      headline,
 				RawBlock:      headline,
@@ -451,20 +494,12 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(cmds...)
 
-	case streamErrMsg:
-		if msg.sessionID != m.sessionID {
-			return m, nil
-		}
-		m.streamErr = msg.err.Error()
-		return m, m.setFlash("Stream error: "+msg.err.Error(), true)
-
-	case streamClosedMsg:
-		if msg.sessionID != m.sessionID {
-			return m, nil
-		}
-		return m, nil
-
 	case flushTickMsg:
+		select {
+		case err := <-m.saveErrors:
+			m.setFlash("history not saved: "+err.Error(), true)
+		default:
+		}
 		cmds := []tea.Cmd{flushTickCmd()}
 		if m.mode == modeCockpit && m.assembler != nil {
 			for _, ev := range m.assembler.FlushStale(time.Time(msg), 600*time.Millisecond) {
@@ -489,8 +524,25 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		var cmds []tea.Cmd
+		clear(m.statsByID)
 		for _, st := range msg.stats {
+			if st.Timestamp.IsZero() {
+				st.Timestamp = time.Now()
+			}
+			if time.Since(st.Timestamp) > 15*time.Second {
+				continue
+			}
 			m.statsByID[st.ContainerID] = st
+			sig := detect.Signature(st.ContainerID, "high-memory-pressure")
+			if st.MemPercent < 90 {
+				if idx, ok := m.sigIndex[sig]; ok {
+					inc := m.incidents[idx]
+					inc.Event.Headline = fmt.Sprintf("Memory recovered: %.0f%% (peak %.0f%%)", st.MemPercent, inc.peakMem)
+					inc.Event.Severity = detect.SeverityWarning
+					inc.Event.Timestamp = st.Timestamp
+					inc.Event.RawBlock = inc.Event.Headline
+				}
+			}
 			if st.MemPercent >= 90 {
 				sev := detect.SeverityWarning
 				if st.MemPercent >= 95 {
@@ -503,7 +555,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				headline := fmt.Sprintf("High memory pressure: %.0f%% (OOM risk)", st.MemPercent)
 				ev := detect.ErrorEvent{
 					ID:            fmt.Sprintf("mem-%d", time.Now().UnixNano()),
-					Signature:     detect.Signature(svc, "high-memory-pressure"),
+					Signature:     sig,
 					ContainerID:   st.ContainerID,
 					ContainerName: svc,
 					Service:       svc,
@@ -514,10 +566,14 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					Count:         1,
 				}
 				m.recordErrorEvent(ev, &cmds)
+				if idx, ok := m.sigIndex[sig]; ok {
+					inc := m.incidents[idx]
+					inc.peakMem = max(inc.peakMem, st.MemPercent)
+					inc.Event = ev
+				}
 			}
 		}
 		return m, tea.Batch(cmds...)
-
 	case spinnerTickMsg:
 		if m.analyzingCount > 0 {
 			m.spinnerIdx = (m.spinnerIdx + 1) % len(spinnerFrames)
@@ -545,34 +601,20 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.sessionID != m.sessionID {
 			return m, nil
 		}
+		m.historyBusy = false
 		if msg.err != nil {
 			return m, m.setFlash("History scan failed: "+msg.err.Error(), true)
 		}
-		var cmds []tea.Cmd
-		for _, l := range msg.lines {
-			m.ingestLogLine(l, &cmds)
-		}
-		for _, ev := range m.assembler.Flush() {
-			m.recordErrorEvent(ev, &cmds)
-		}
-		cmds = append(cmds, m.setFlash(fmt.Sprintf("Scanned %d lines from the last 5 minutes", len(msg.lines)), false))
-		return m, tea.Batch(cmds...)
-
+		return m, m.scanHistory(msg)
 	case diagnosisMsg:
 		if msg.sessionID != m.sessionID {
 			return m, nil
 		}
-		if m.analyzingCount > 0 {
-			m.analyzingCount--
-		}
-		if m.analyzingCount == 0 {
-			m.analyzingSince = time.Time{}
-		}
-		idx, ok := m.sigIndex[msg.signature]
-		if !ok {
+		inc := m.completeJob(msg.signature, msg.request, false)
+		if inc == nil {
 			return m, nil
 		}
-		inc := m.incidents[idx]
+		m.recordUsage(msg.diag.Usage, msg.err)
 		if msg.err != nil {
 			if inc.Diagnosis != nil {
 				inc.State = IncidentDiagnosed
@@ -587,40 +629,37 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		inc.Diagnosis = &diag
 		inc.State = IncidentDiagnosed
 		inc.AnalysisErr = ""
-		m.totalTokens += diag.Usage.TotalTokens
+
 		if m.historyStore != nil && m.cfg.HistoryEnabled {
 			evCopy := inc.Event
 			evCopy.Count = inc.Count
 			diagCopy := diag
 			diagCopy.FixPrompt = m.buildFullPromptForIncident(inc)
 			store := m.historyStore
-			go func() {
-				_, _ = store.Save(evCopy, diagCopy)
-			}()
-		}
-		if m.notifier != nil {
-			m.notifier.Notify(notify.Alert{
-				Title:    fmt.Sprintf("vigil [%s] %s", inc.Event.Service, inc.Event.Severity),
-				Body:     diag.Summary,
-				Severity: string(inc.Event.Severity),
+			m.saves.Go(func() {
+				if _, err := store.Save(evCopy, diagCopy); err != nil {
+					select {
+					case m.saveErrors <- err:
+					default:
+					}
+				}
 			})
 		}
 		return m, nil
-
 	case followUpMsg:
 		if msg.sessionID != m.sessionID {
 			return m, nil
 		}
-		m.followUpLoading = false
-		idx, ok := m.sigIndex[msg.signature]
-		if !ok {
+		inc := m.completeJob(msg.signature, msg.request, true)
+		if inc == nil {
 			return m, nil
 		}
+		m.recordUsage(msg.usage, msg.err)
 		if msg.err != nil {
+			inc.FollowUps = append(inc.FollowUps, llm.Message{Role: "assistant", Content: "Answer unavailable: " + msg.err.Error()})
 			return m, m.setFlash("Follow-up failed: "+msg.err.Error(), true)
 		}
-		m.totalTokens += msg.usage.TotalTokens
-		m.incidents[idx].FollowUps = append(m.incidents[idx].FollowUps, llm.Message{
+		inc.FollowUps = append(inc.FollowUps, llm.Message{
 			Role:    "assistant",
 			Content: msg.answer,
 		})
@@ -631,6 +670,8 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.setFlash("copy failed: "+msg.err.Error(), true)
 		}
 		switch msg.kind {
+		case "context-full", "context-compact":
+			return m, m.setFlash("copied "+strings.TrimPrefix(msg.kind, "context-")+" context · no diagnosis", false)
 		case "compact":
 			return m, m.setFlash("copied compact prompt", false)
 		case "logs":
@@ -647,9 +688,22 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.MouseMsg:
+		if m.tooSmall() {
+			return m, nil
+		}
+		if m.confirmRestartTarget != "" || m.followUpOpen {
+			return m, nil
+		}
 		return m.handleMouse(msg)
 
 	case tea.KeyMsg:
+		if m.tooSmall() {
+			if msg.String() == "q" || msg.String() == "ctrl+c" {
+				m.shutdown()
+				return m, tea.Quit
+			}
+			return m, nil
+		}
 		if m.confirmRestartTarget != "" {
 			return m.handleRestartConfirmKey(msg)
 		}
@@ -678,7 +732,14 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // View renders the active screen (picker or 2-panel live cockpit).
+func (m *AppModel) tooSmall() bool { return m.width < 70 || m.height < 20 }
 func (m *AppModel) View() string {
+	if m.tooSmall() {
+		if m.width <= 0 || m.height <= 0 {
+			return ""
+		}
+		return truncateDisplay("Resize to 70×20 or larger · q quit", m.width)
+	}
 	if m.mode == modePicker {
 		return renderPickerView(m)
 	}
@@ -686,6 +747,39 @@ func (m *AppModel) View() string {
 }
 
 func (m *AppModel) handlePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.searching && msg.String() != "ctrl+c" {
+		switch msg.String() {
+		case "esc":
+			m.searching = false
+			m.search = ""
+		case "enter":
+			m.searching = false
+		case "backspace":
+			r := []rune(m.search)
+			if len(r) > 0 {
+				m.search = string(r[:len(r)-1])
+			}
+		default:
+			if msg.Type == tea.KeyRunes && len(m.search) < 60 {
+				m.search += string(msg.Runes)
+			}
+		}
+		m.pickerIdx = 0
+		m.filterTargets()
+		return m, nil
+	}
+	switch msg.String() {
+	case "/":
+		m.searching = true
+		return m, nil
+	case "esc":
+		m.search = ""
+		m.filterTargets()
+		return m, nil
+	case "s":
+		m.logsOnly = !m.logsOnly
+		return m, nil
+	}
 	switch msg.String() {
 	case "q", "ctrl+c":
 		m.shutdown()
@@ -702,7 +796,7 @@ func (m *AppModel) handlePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.loadTargetsCmd()
 	case "enter":
 		if len(m.targets) > 0 && m.pickerIdx < len(m.targets) {
-			return m, m.attachTarget(m.targets[m.pickerIdx])
+			return m, m.pick(m.targets[m.pickerIdx])
 		}
 	}
 	return m, nil
@@ -763,13 +857,17 @@ func (m *AppModel) handleCockpitKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "c":
 		m.detachTarget()
 		m.mode = modePicker
+		m.logsOnly = true
+		m.pickerNote = "New target · s to reuse source"
+		m.search = ""
+		m.searching = false
 		return m, m.loadTargetsCmd()
 	case "y":
 		return m, m.copySelectedPromptCmd(false)
 	case "Y":
 		return m, m.copySelectedPromptCmd(true)
 	case "p":
-		if len(m.incidents) == 0 || m.selectedIdx >= len(m.incidents) {
+		if !m.hasSelection() {
 			return m, m.setFlash("no incident selected", true)
 		}
 		m.promptPreviewOpen = true
@@ -777,15 +875,41 @@ func (m *AppModel) handleCockpitKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.diagHScroll = 0
 		m.focusedPane = paneDiagnosis
 		return m, nil
+	case "x":
+		if m.hasSelection() {
+			m.cancelJob(m.incidents[m.selectedIdx])
+		}
+		return m, nil
 	case "a":
 		return m, m.reanalyzeSelectedCmd()
 	case "h":
-		return m, m.fetchHistoryCmd()
+		if m.historyBusy {
+			return m, m.setFlash("scan in progress", false)
+		}
+		cmd := m.fetchHistoryCmd()
+		m.historyBusy = cmd != nil
+		return m, cmd
 	case "i":
 		return m, m.ignoreSelectedCmd()
+	case "U":
+		if m.undo != nil {
+			sig := m.undo.Event.Signature
+			if _, exists := m.sigIndex[sig]; !exists && len(m.incidents) < 500 {
+				m.selectedIdx = len(m.incidents)
+				m.sigIndex[sig] = m.selectedIdx
+				m.incidents = append(m.incidents, m.undo)
+				m.ensureValidSelection()
+			}
+			m.undo = nil
+		}
+		return m, nil
 	case "d":
 		return m, m.dismissSelectedCmd()
 	case "D":
+		if m.filterQuery != "" || m.serviceFilter != "" {
+			return m, m.setFlash("clear filters before clearing all", true)
+		}
+		m.undo = nil
 		return m, m.clearAllIncidentsCmd()
 	case "f1", "H":
 		m.helpOpen = true
@@ -832,11 +956,15 @@ func (m *AppModel) handleCockpitKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.filterQuery != "" {
 			m.filterQuery = ""
 			m.filterInput.SetValue("")
+			m.ensureValidSelection()
 			return m, m.setFlash("filter cleared", false)
 		}
 	case "?":
-		if len(m.incidents) == 0 || m.selectedIdx >= len(m.incidents) {
-			return m, m.setFlash("No incident selected for follow-up", true)
+		if !m.hasSelection() || m.incidents[m.selectedIdx].Diagnosis == nil {
+			return m, m.setFlash("select a diagnosis first", true)
+		}
+		if m.incidents[m.selectedIdx].cancel != nil || m.provider == nil {
+			return m, m.setFlash("AI busy or unavailable", true)
 		}
 		m.followUpOpen = true
 		m.focusedPane = paneDiagnosis
@@ -853,6 +981,7 @@ func (m *AppModel) handleFilterKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.filterQuery = ""
 		m.filterInput.SetValue("")
 		m.filterInput.Blur()
+		m.ensureValidSelection()
 		return m, nil
 	case "enter":
 		m.filterOpen = false
@@ -877,7 +1006,7 @@ func (m *AppModel) handleRestartConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) 
 	m.confirmRestartID = ""
 	m.confirmRestartTarget = ""
 
-	if strings.EqualFold(msg.String(), "y") && m.dockerCli != nil && targetID != "" {
+	if strings.EqualFold(msg.String(), "y") && m.dockerCli != nil && targetID != "" && !m.readOnly && m.hasSelection() && m.incidents[m.selectedIdx].Event.ContainerID == targetID {
 		cli := m.dockerCli
 		ctx := m.parentCtx
 		sid := m.sessionID
@@ -898,26 +1027,27 @@ func (m *AppModel) requestRestartCmd() tea.Cmd {
 	if m.activeTarget == nil || len(m.activeTarget.Containers) == 0 {
 		return nil
 	}
-	c := m.activeTarget.Containers[0]
-	if len(m.incidents) > 0 && m.selectedIdx >= 0 && m.selectedIdx < len(m.incidents) {
-		targetID := m.incidents[m.selectedIdx].Event.ContainerID
-		for _, candidate := range m.activeTarget.Containers {
-			if candidate.ID == targetID {
-				c = candidate
-				break
-			}
+	if !m.hasSelection() {
+		return m.setFlash("select a visible incident before restarting", true)
+	}
+	id := m.incidents[m.selectedIdx].Event.ContainerID
+	for _, c := range m.activeTarget.Containers {
+		if c.ID == "" || c.ID != id {
+			continue
 		}
+		label := c.Name
+		if c.ComposeService != "" {
+			label = c.ComposeService + " / " + label
+		}
+		m.confirmRestartID = id
+		m.confirmRestartTarget = "[" + id[:min(len(id), 12)] + "] " + label
+		return nil
 	}
-	m.confirmRestartID = c.ID
-	m.confirmRestartTarget = c.Name
-	if c.ComposeService != "" {
-		m.confirmRestartTarget = c.ComposeService
-	}
-	return nil
+	return m.setFlash("container replaced or missing; select a current incident", true)
 }
 
 func (m *AppModel) ignoreSelectedCmd() tea.Cmd {
-	if len(m.incidents) == 0 || m.selectedIdx < 0 || m.selectedIdx >= len(m.incidents) {
+	if !m.hasSelection() {
 		return nil
 	}
 	inc := m.incidents[m.selectedIdx]
@@ -930,6 +1060,8 @@ func (m *AppModel) ignoreSelectedCmd() tea.Cmd {
 			return m.setFlash("ignore failed: "+err.Error(), true)
 		}
 	}
+	m.cancelJob(inc)
+	m.gate.Reset(sig)
 	m.incidents = append(m.incidents[:m.selectedIdx], m.incidents[m.selectedIdx+1:]...)
 	m.rebuildSigIndex()
 	m.ensureValidSelection()
@@ -937,28 +1069,36 @@ func (m *AppModel) ignoreSelectedCmd() tea.Cmd {
 	if len(short) > 8 {
 		short = short[:8]
 	}
+	if m.readOnly || m.sourceRoot == "" {
+		return m.setFlash("muted for this session · u=manage", false)
+	}
 	return m.setFlash("ignored "+short+" (.vigilignore · u=manage)", false)
 }
 
 func (m *AppModel) dismissSelectedCmd() tea.Cmd {
-	if len(m.incidents) == 0 || m.selectedIdx < 0 || m.selectedIdx >= len(m.incidents) {
+	if !m.hasSelection() {
 		return m.setFlash("no incident selected", true)
 	}
 	inc := m.incidents[m.selectedIdx]
 	sig := inc.Event.Signature
 	svc := inc.Event.Service
+	m.cancelJob(inc)
+	m.undo = inc
 	m.incidents = append(m.incidents[:m.selectedIdx], m.incidents[m.selectedIdx+1:]...)
 	m.gate.Reset(sig)
 	m.rebuildSigIndex()
 	m.ensureValidSelection()
 	m.diagScroll = 0
 	m.diagHScroll = 0
-	return m.setFlash("resolved "+svc+" (re-alerts if it recurs)", false)
+	return m.setFlash("removed "+svc+" · U undo", false)
 }
 
 func (m *AppModel) clearAllIncidentsCmd() tea.Cmd {
 	if len(m.incidents) == 0 {
 		return m.setFlash("no incidents to clear", false)
+	}
+	for _, inc := range m.incidents {
+		m.cancelJob(inc)
 	}
 	m.incidents = nil
 	m.sigIndex = make(map[string]int)
@@ -973,6 +1113,16 @@ func (m *AppModel) clearAllIncidentsCmd() tea.Cmd {
 
 func (m *AppModel) handleIgnoreManagerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	rules := m.ignoreList.Rules()
+	if m.confirmClear {
+		m.confirmClear = false
+		if msg.String() != "y" {
+			return m, m.setFlash("clear canceled", false)
+		}
+		msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'D'}}
+	} else if msg.String() == "D" {
+		m.confirmClear = true
+		return m, m.setFlash(fmt.Sprintf("clear %d mute rules? y/n", len(rules)), false)
+	}
 	switch msg.String() {
 	case "q", "ctrl+c":
 		m.shutdown()
@@ -1108,7 +1258,7 @@ func (m *AppModel) copyVisibleLogsCmd() tea.Cmd {
 }
 
 func (m *AppModel) openInEditorCmd() tea.Cmd {
-	if len(m.incidents) == 0 || m.selectedIdx < 0 || m.selectedIdx >= len(m.incidents) {
+	if !m.hasSelection() {
 		return m.setFlash("no incident selected", true)
 	}
 	inc := m.incidents[m.selectedIdx]
@@ -1122,15 +1272,16 @@ func (m *AppModel) openInEditorCmd() tea.Cmd {
 		return m.setFlash("no source file for this incident", true)
 	}
 
-	var mounts []docker.Mount
-	if m.activeTarget != nil {
-		for _, c := range m.activeTarget.Containers {
-			mounts = append(mounts, c.Mounts...)
-		}
+	pol, err := redact.NewPolicy(m.sourceRoot)
+	if err != nil {
+		return m.setFlash("source unavailable", true)
 	}
-	hostPath := docker.ResolveHostPath(mounts, file, m.sourceRoot)
-	if m.sourceRoot != "" && !filepath.IsAbs(hostPath) {
-		hostPath = filepath.Join(m.sourceRoot, hostPath)
+	hostPath, err := tools.ResolveAllowedPath(pol, m.mountsFor(inc.Event.ContainerID), file)
+	if err != nil {
+		return m.setFlash("source outside project or unavailable", true)
+	}
+	if st, err := os.Stat(hostPath); err != nil || !st.Mode().IsRegular() {
+		return m.setFlash("file not found", true)
 	}
 	target := hostPath
 	if line > 0 {
@@ -1179,18 +1330,18 @@ func spinnerTickCmd() tea.Cmd {
 	})
 }
 
+func matchesIncident(inc *Incident, svc, q string) bool {
+	return (svc == "" || strings.EqualFold(inc.Event.Service, svc)) && (q == "" || strings.Contains(strings.ToLower(inc.Event.Headline), q) || strings.Contains(strings.ToLower(inc.Event.Service), q) || strings.Contains(strings.ToLower(inc.Event.SourceFile), q))
+}
+func (m *AppModel) hasSelection() bool {
+	return m.selectedIdx >= 0 && m.selectedIdx < len(m.incidents) && matchesIncident(m.incidents[m.selectedIdx], m.serviceFilter, strings.ToLower(strings.TrimSpace(m.filterQuery)))
+}
 func (m *AppModel) filteredIncidentIndices() []int {
 	q := strings.ToLower(strings.TrimSpace(m.filterQuery))
-	svc := strings.ToLower(strings.TrimSpace(m.serviceFilter))
+	svc := m.serviceFilter
 	indices := make([]int, 0, len(m.incidents))
 	for i, inc := range m.incidents {
-		if svc != "" && !strings.EqualFold(inc.Event.Service, svc) {
-			continue
-		}
-		if q == "" ||
-			strings.Contains(strings.ToLower(inc.Event.Headline), q) ||
-			strings.Contains(strings.ToLower(inc.Event.Service), q) ||
-			strings.Contains(strings.ToLower(inc.Event.SourceFile), q) {
+		if matchesIncident(inc, svc, q) {
 			indices = append(indices, i)
 		}
 	}
@@ -1200,7 +1351,7 @@ func (m *AppModel) filteredIncidentIndices() []int {
 func (m *AppModel) moveSelection(delta int) {
 	visible := m.filteredIncidentIndices()
 	if len(visible) == 0 {
-		m.selectedIdx = 0
+		m.selectedIdx = -1
 		return
 	}
 	curPos := 0
@@ -1227,7 +1378,7 @@ func (m *AppModel) moveSelection(delta int) {
 func (m *AppModel) ensureValidSelection() {
 	visible := m.filteredIncidentIndices()
 	if len(visible) == 0 {
-		m.selectedIdx = 0
+		m.selectedIdx = -1
 		return
 	}
 	for _, realIdx := range visible {
@@ -1459,7 +1610,7 @@ func (m *AppModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	m.lastClickTime = time.Time{}
 
 	// Click directly on the AI FIX PROMPT bar inside DIAGNOSIS: y full, Y compact, or p preview.
-	if !m.promptPreviewOpen && !m.ignoreManagerOpen && !m.helpOpen && len(m.incidents) > 0 && hovered == paneDiagnosis && msg.Y >= lay.h-8 && msg.Y <= lay.h-2 {
+	if !m.promptPreviewOpen && !m.ignoreManagerOpen && !m.helpOpen && m.hasSelection() && hovered == paneDiagnosis && msg.Y >= lay.h-8 && msg.Y <= lay.h-2 {
 		panelLeft := lay.leftOuterW
 		if m.zoomed {
 			panelLeft = 0
@@ -1535,30 +1686,13 @@ func (m *AppModel) handlePickerMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		if len(m.targets) == 0 {
 			return m, nil
 		}
-		w, h := m.width, m.height
-		if w < 60 {
-			w = 80
-		}
-		if h < 18 {
-			h = 24
-		}
-		bodyHeight := h - 4
-		boxInnerH := bodyHeight - 2
-		if boxInnerH < 10 {
-			boxInnerH = 10
-		}
-		if boxInnerH > 22 {
-			boxInnerH = 22
-		}
-		boxOuterH := boxInnerH + 2
-		boxTop := 1 + (bodyHeight-boxOuterH)/2
-		// Inside box: top border(1) + "RUNNING TARGETS"(1) + subtitle(1) + blank(1) = 4 rows.
-		relY := msg.Y - (boxTop + 4)
-		if relY >= 0 {
-			idx := relY / 2
+		top, start, rows := m.pickerWindow()
+		relY := msg.Y - top
+		if relY >= 0 && relY < rows*2 {
+			idx := start + relY/2
 			if idx >= 0 && idx < len(m.targets) {
 				if idx == m.pickerIdx {
-					return m, m.attachTarget(m.targets[idx])
+					return m, m.pick(m.targets[idx])
 				}
 				m.pickerIdx = idx
 			}
@@ -1617,13 +1751,19 @@ func (m *AppModel) handleFollowUpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.followUpInput.SetValue("")
 		m.followUpOpen = false
 		m.followUpInput.Blur()
-		if q == "" || len(m.incidents) == 0 || m.selectedIdx >= len(m.incidents) {
+		if q == "" || !m.hasSelection() {
 			return m, nil
 		}
 		inc := m.incidents[m.selectedIdx]
+		if inc.cancel != nil {
+			return m, m.setFlash("AI busy", true)
+		}
+		if len(inc.FollowUps) > 10 {
+			inc.FollowUps = append([]llm.Message(nil), inc.FollowUps[len(inc.FollowUps)-10:]...)
+		}
 		priorHistory := append([]llm.Message(nil), inc.FollowUps...)
 		inc.FollowUps = append(inc.FollowUps, llm.Message{Role: "user", Content: q})
-		m.followUpLoading = true
+
 		return m, m.runFollowUpCmd(inc, priorHistory, q)
 	}
 
@@ -1633,6 +1773,10 @@ func (m *AppModel) handleFollowUpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *AppModel) loadTargetsCmd() tea.Cmd {
+	if m.loading {
+		return nil
+	}
+	m.loading = m.dockerCli != nil
 	if m.dockerCli == nil {
 		return nil
 	}
@@ -1644,17 +1788,31 @@ func (m *AppModel) loadTargetsCmd() tea.Cmd {
 	}
 }
 
+func (m *AppModel) bind(t docker.Target) {
+	m.watchCtx, m.watchCancel = context.WithCancel(m.parentCtx)
+	m.activeTarget = &t
+	m.containerUp = make(map[string]bool, len(t.Containers))
+	for _, c := range t.Containers {
+		m.containerUp[c.ID] = true
+	}
+}
+
 func (m *AppModel) attachTarget(t docker.Target) tea.Cmd {
 	m.detachTarget()
-	m.watchCtx, m.watchCancel = context.WithCancel(m.parentCtx)
-
-	tCopy := t
-	m.activeTarget = &tCopy
+	m.bind(t)
 	m.mode = modeCockpit
+	m.loading = false
 	m.streamErr = ""
+	m.undo = nil
+	m.totalTokens = 0
+	m.usageUnknown = false
 	m.linesSeen = 0
+	m.lastLog = map[string]time.Time{}
+	m.replay = replayCache{}
+	m.retryDelay = 0
 	m.incidents = nil
 	m.sigIndex = make(map[string]int)
+	m.gate.ResetAll()
 	m.selectedIdx = 0
 	m.assembler = detect.NewAssembler()
 	m.logRing = detect.NewRingBuffer[string](m.cfg.RingBufferSize)
@@ -1669,10 +1827,6 @@ func (m *AppModel) attachTarget(t docker.Target) tea.Cmd {
 	m.serviceFilter = ""
 	m.spinnerIdx = 0
 	m.analyzingSince = time.Time{}
-	m.containerUp = make(map[string]bool, len(t.Containers))
-	for _, c := range t.Containers {
-		m.containerUp[c.ID] = true
-	}
 	m.focusedPane = paneIncidents
 	m.zoomed = false
 	m.dragging = dragNone
@@ -1686,53 +1840,15 @@ func (m *AppModel) attachTarget(t docker.Target) tea.Cmd {
 	m.filterInput.SetValue("")
 	m.filterInput.Blur()
 	m.followUpOpen = false
-	m.followUpLoading = false
 	m.followUpInput.SetValue("")
 	m.followUpInput.Blur()
 	m.analyzingCount = 0
-
-	// Collect mounts and IDs across the attached target.
-	var mounts []docker.Mount
-	ids := make([]string, 0, len(t.Containers))
-	for _, c := range t.Containers {
-		ids = append(ids, c.ID)
-		mounts = append(mounts, c.Mounts...)
-	}
-
-	var pol *redact.Policy
-	if m.sourceRoot != "" {
-		if p, err := redact.NewPolicy(m.sourceRoot); err == nil {
-			pol = p
-		}
-	}
-	reg, _ := tools.NewDetectiveRegistry(tools.Options{
-		SourceRoot: m.sourceRoot,
-		Mounts:     mounts,
-		Docker:     m.dockerCli,
-		Containers: t.Containers,
-	})
-	m.investigator = agent.NewInvestigator(m.provider, reg, agent.Config{
-		Model:          m.cfg.Model,
-		MaxSteps:       4,
-		SourcePolicy:   pol,
-		ContainerMount: mounts,
-	})
 
 	if m.dockerCli == nil {
 		return nil
 	}
 
-	opts := docker.LogOptions{Since: time.Now(), Follow: true}
-	sid := m.sessionID
-	m.streamLines, m.streamErrs = docker.FanInLogs(m.watchCtx, m.dockerCli, t.Containers, opts)
-	m.streamEvents, _ = docker.WatchEventsForTarget(m.watchCtx, m.dockerCli, t)
-
-	return tea.Batch(
-		waitForLogLine(sid, m.streamLines, m.streamErrs),
-		waitForEvent(sid, m.streamEvents),
-		m.pollStatsCmd(),
-		m.initialTailCmd(sid, t.Containers),
-	)
+	return tea.Batch(m.connect(t, false), m.initialTailCmd(m.sessionID, t.Containers))
 }
 
 func (m *AppModel) initialTailCmd(sid uint64, containers []docker.ContainerInfo) tea.Cmd {
@@ -1789,36 +1905,13 @@ func (m *AppModel) refreshTargetStreamsCmd(sid uint64, kind, name, service strin
 // while preserving incidents, log history, token counters, filters, and pane layout.
 func (m *AppModel) rebindTargetStreams(t docker.Target, service string) tea.Cmd {
 	m.detachTarget()
-	m.watchCtx, m.watchCancel = context.WithCancel(m.parentCtx)
-
-	tCopy := t
-	m.activeTarget = &tCopy
-	m.containerUp = make(map[string]bool, len(t.Containers))
-	var mounts []docker.Mount
-	for _, c := range t.Containers {
-		m.containerUp[c.ID] = true
-		mounts = append(mounts, c.Mounts...)
+	m.bind(t)
+	clear(m.statsByID)
+	var cmds []tea.Cmd
+	for _, ev := range m.assembler.RetainContainers(m.containerUp) {
+		m.recordErrorEvent(ev, &cmds)
 	}
-
-	var pol *redact.Policy
-	if m.sourceRoot != "" {
-		if p, err := redact.NewPolicy(m.sourceRoot); err == nil {
-			pol = p
-		}
-	}
-	reg, _ := tools.NewDetectiveRegistry(tools.Options{
-		SourceRoot: m.sourceRoot,
-		Mounts:     mounts,
-		Docker:     m.dockerCli,
-		Containers: t.Containers,
-	})
-	m.investigator = agent.NewInvestigator(m.provider, reg, agent.Config{
-		Model:          m.cfg.Model,
-		MaxSteps:       4,
-		SourcePolicy:   pol,
-		ContainerMount: mounts,
-	})
-
+	m.streamErr = ""
 	if service == "" {
 		service = t.Name
 	}
@@ -1828,27 +1921,23 @@ func (m *AppModel) rebindTargetStreams(t docker.Target, service string) tea.Cmd 
 		return m.setFlash("reconnected "+service, false)
 	}
 
-	opts := docker.LogOptions{Since: time.Now().Add(-5 * time.Second), Follow: true}
-	sid := m.sessionID
-	m.streamLines, m.streamErrs = docker.FanInLogs(m.watchCtx, m.dockerCli, t.Containers, opts)
-	m.streamEvents, _ = docker.WatchEventsForTarget(m.watchCtx, m.dockerCli, t)
-
-	return tea.Batch(
-		waitForLogLine(sid, m.streamLines, m.streamErrs),
-		waitForEvent(sid, m.streamEvents),
-		m.pollStatsCmd(),
-		m.setFlash("reconnected "+service, false),
-	)
+	return tea.Batch(append(cmds, m.connect(t, true), m.setFlash("reconnected "+service, false))...)
 }
 
 func (m *AppModel) detachTarget() {
+	for _, inc := range m.incidents {
+		m.cancelJob(inc)
+	}
 	m.sessionID++
+	m.confirmRestartID, m.confirmRestartTarget = "", ""
 	if m.watchCancel != nil {
 		m.watchCancel()
 		m.watchCancel = nil
 	}
-	m.streamLines = nil
-	m.streamErrs = nil
+	m.streams = nil
+	m.retryPending = false
+	m.historyBusy = false
+	m.eventErrors = nil
 	m.streamEvents = nil
 }
 
@@ -1861,14 +1950,7 @@ func (m *AppModel) shutdown() {
 
 func (m *AppModel) ingestLogLine(l docker.LogLine, cmds *[]tea.Cmd) {
 	m.linesSeen++
-	cleanMsg := redact.Scrub(detect.StripANSI(l.Message))
-	display := cleanMsg
-	if l.Service != "" {
-		display = fmt.Sprintf("[%s] %s", l.Service, cleanMsg)
-	}
-	m.pushStreamLine(display)
-
-	if ev := m.assembler.Ingest(detect.LogEntry{
+	display, ev := m.assembler.IngestWithDisplay(detect.LogEntry{
 		ContainerID:   l.ContainerID,
 		ContainerName: l.ContainerName,
 		Service:       l.Service,
@@ -1876,7 +1958,9 @@ func (m *AppModel) ingestLogLine(l docker.LogLine, cmds *[]tea.Cmd) {
 		Timestamp:     l.Timestamp,
 		ReceivedAt:    time.Now(),
 		Message:       l.Message,
-	}); ev != nil {
+	})
+	m.pushStreamLine(display)
+	if ev != nil {
 		m.recordErrorEvent(*ev, cmds)
 	}
 }
@@ -1889,109 +1973,61 @@ func (m *AppModel) recordErrorEvent(ev detect.ErrorEvent, cmds *[]tea.Cmd) {
 	if now.IsZero() {
 		now = time.Now()
 	}
-	if idx, exists := m.sigIndex[ev.Signature]; exists {
-		inc := m.incidents[idx]
-		if inc.State == IncidentDiagnosed || inc.State == IncidentAnalyzing {
-			inc.Count++
-			inc.Event.Timestamp = ev.Timestamp
-			if inc.Activity == nil {
-				inc.Activity = detect.NewActivityTracker()
-			}
-			inc.Activity.Record(now)
-			return
-		}
-	}
-	dec := m.gate.Evaluate(ev.Signature)
 	idx, exists := m.sigIndex[ev.Signature]
 	if !exists {
-		tracker := detect.NewActivityTracker()
-		tracker.Record(now)
-		inc := &Incident{
-			Event:    ev,
-			Count:    dec.Count,
-			State:    IncidentPending,
-			Activity: tracker,
+		if len(m.incidents) >= 500 {
+			if !m.retireIncident() {
+				*cmds = append(*cmds, m.setFlash("incident capacity reached", true))
+				return
+			}
 		}
-		m.incidents = append(m.incidents, inc)
-		idx = len(m.incidents) - 1
+		idx = len(m.incidents)
+		m.incidents = append(m.incidents, &Incident{Event: ev, firstSeen: now, Activity: detect.NewActivityTracker()})
 		m.sigIndex[ev.Signature] = idx
-		if len(m.incidents) == 1 {
-			m.selectedIdx = 0
+		if !m.hasSelection() && matchesIncident(m.incidents[idx], m.serviceFilter, strings.ToLower(strings.TrimSpace(m.filterQuery))) {
+			m.selectedIdx = idx
 		}
-	} else {
-		m.incidents[idx].Count = dec.Count
-		m.incidents[idx].Event.Timestamp = ev.Timestamp
-		if m.incidents[idx].Activity == nil {
-			m.incidents[idx].Activity = detect.NewActivityTracker()
-		}
-		m.incidents[idx].Activity.Record(now)
 	}
-
 	inc := m.incidents[idx]
-	if !dec.AllowLLM {
-		if !exists {
-			inc.State = IncidentSuppressed
-			inc.SuppressedWhy = dec.SuppressionReason
+	inc.Count++
+	if now.Before(inc.firstSeen) {
+		inc.firstSeen = now
+	}
+	if inc.Activity == nil {
+		inc.Activity = detect.NewActivityTracker()
+	}
+	inc.Activity.Record(now)
+	escalated := ev.Severity == detect.SeverityFatal && inc.Event.Severity != detect.SeverityFatal
+	if now.After(inc.Event.Timestamp) || now.Equal(inc.Event.Timestamp) && escalated {
+		if ev.ContainerID != inc.Event.ContainerID {
+			m.cancelJob(inc)
+			inc.Diagnosis = nil
+			inc.State = IncidentPending
+			inc.FollowUps = nil
 		}
+		inc.Event = ev
+		if (idx == m.selectedIdx || m.selectedIdx < 0) && !m.hasSelection() {
+			m.ensureValidSelection()
+		}
+	}
+	if (!exists || escalated) && m.notifier != nil {
+		m.notifier.Notify(notify.Alert{Title: fmt.Sprintf("vigil [%s] %s", ev.Service, ev.Severity), Body: redact.Scrub(ev.Headline), Severity: string(ev.Severity)})
+	}
+	if inc.State == IncidentDiagnosed || inc.cancel != nil {
 		return
 	}
-
-	if m.provider == nil || m.investigator == nil {
+	if m.provider == nil {
 		inc.State = IncidentFailed
-		inc.AnalysisErr = "No API key configured (set VIGIL_API_KEY or GEMINI_API_KEY)"
-		if m.notifier != nil {
-			m.notifier.Notify(notify.Alert{
-				Title:    fmt.Sprintf("vigil [%s] %s", ev.Service, ev.Severity),
-				Body:     ev.Headline,
-				Severity: string(ev.Severity),
-			})
-		}
+		inc.AnalysisErr = "Monitoring only · AI off (configure with vigil init)"
 		return
 	}
-
-	inc.State = IncidentAnalyzing
-	inc.SuppressedWhy = ""
-	wasIdle := m.analyzingCount == 0
-	m.analyzingCount++
-	if wasIdle {
-		m.analyzingSince = time.Now()
-		*cmds = append(*cmds, spinnerTickCmd())
+	dec := m.gate.Evaluate(ev.Signature)
+	if !dec.AllowLLM {
+		inc.State = IncidentSuppressed
+		inc.SuppressedWhy = dec.SuppressionReason + " · a to retry"
+		return
 	}
-	*cmds = append(*cmds, m.investigateCmd(ev))
-}
-
-func (m *AppModel) investigateCmd(ev detect.ErrorEvent) tea.Cmd {
-	inv := m.investigator
-	sid := m.sessionID
-	ctx := m.watchCtx
-	if ctx == nil {
-		ctx = m.parentCtx
-	}
-	return func() tea.Msg {
-		diag, err := inv.Investigate(ctx, ev)
-		return diagnosisMsg{sessionID: sid, signature: ev.Signature, diag: diag, err: err}
-	}
-}
-
-func (m *AppModel) reanalyzeSelectedCmd() tea.Cmd {
-	if len(m.incidents) == 0 || m.selectedIdx >= len(m.incidents) {
-		return nil
-	}
-	if m.provider == nil || m.investigator == nil {
-		return m.setFlash("Set VIGIL_API_KEY or GEMINI_API_KEY to run AI diagnosis", true)
-	}
-	inc := m.incidents[m.selectedIdx]
-	m.gate.ForceAllow(inc.Event.Signature)
-	inc.State = IncidentAnalyzing
-	inc.AnalysisErr = ""
-	inc.SuppressedWhy = ""
-	wasIdle := m.analyzingCount == 0
-	m.analyzingCount++
-	if wasIdle {
-		m.analyzingSince = time.Now()
-		return tea.Batch(spinnerTickCmd(), m.investigateCmd(inc.Event))
-	}
-	return m.investigateCmd(inc.Event)
+	*cmds = append(*cmds, m.beginAnalysis(inc))
 }
 
 func (m *AppModel) handlePromptPreviewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -2031,7 +2067,7 @@ func (m *AppModel) handlePromptPreviewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *AppModel) copySelectedPromptCmd(compact bool) tea.Cmd {
-	if len(m.incidents) == 0 || m.selectedIdx >= len(m.incidents) {
+	if !m.hasSelection() {
 		return m.setFlash("No incident selected to copy", true)
 	}
 	inc := m.incidents[m.selectedIdx]
@@ -2042,6 +2078,9 @@ func (m *AppModel) copySelectedPromptCmd(compact bool) tea.Cmd {
 		prompt = m.buildCompactPromptForIncident(inc)
 	} else {
 		prompt = m.buildFullPromptForIncident(inc)
+	}
+	if inc.Diagnosis == nil {
+		kind = "context-" + kind
 	}
 	clip := m.clipboard
 	ctx := m.parentCtx
@@ -2097,29 +2136,6 @@ func (m *AppModel) buildCompactPromptForIncident(inc *Incident) string {
 	return agent.BuildCompactPrompt(inc.Event, d, m.promptBundleOpts(inc))
 }
 
-func (m *AppModel) runFollowUpCmd(inc *Incident, priorHistory []llm.Message, question string) tea.Cmd {
-	if m.investigator == nil || m.provider == nil {
-		m.followUpLoading = false
-		return m.setFlash("No LLM provider configured", true)
-	}
-	ev := inc.Event
-	var diag agent.Diagnosis
-	if inc.Diagnosis != nil {
-		diag = *inc.Diagnosis
-	}
-	history := append([]llm.Message(nil), priorHistory...)
-	inv := m.investigator
-	sid := m.sessionID
-	ctx := m.watchCtx
-	if ctx == nil {
-		ctx = m.parentCtx
-	}
-	return func() tea.Msg {
-		ans, usage, err := inv.FollowUp(ctx, ev, diag, history, question)
-		return followUpMsg{sessionID: sid, signature: ev.Signature, answer: ans, usage: usage, err: err}
-	}
-}
-
 func (m *AppModel) fetchHistoryCmd() tea.Cmd {
 	if m.dockerCli == nil || m.activeTarget == nil {
 		return nil
@@ -2132,16 +2148,19 @@ func (m *AppModel) fetchHistoryCmd() tea.Cmd {
 		ctx = m.parentCtx
 	}
 	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+		defer cancel()
 		since := time.Now().Add(-5 * time.Minute)
-		var all []docker.LogLine
+		msg := historyMsg{sessionID: sid}
 		for _, c := range containers {
 			lines, err := cli.FetchLogs(ctx, c.ID, docker.LogOptions{Since: since, Tail: "200"})
 			if err != nil {
-				return historyMsg{sessionID: sid, err: err}
+				msg.failed++
+				continue
 			}
-			all = append(all, lines...)
+			msg.lines = append(msg.lines, lines...)
 		}
-		return historyMsg{sessionID: sid, lines: all}
+		return msg
 	}
 }
 
@@ -2150,45 +2169,6 @@ func (m *AppModel) setFlash(msg string, isErr bool) tea.Cmd {
 	m.flashIsErr = isErr
 	m.flashUntil = time.Now().Add(4 * time.Second)
 	return tea.Tick(4*time.Second, func(time.Time) tea.Msg { return clearFlashMsg{} })
-}
-
-func waitForLogLine(sessionID uint64, lines <-chan docker.LogLine, errs <-chan error) tea.Cmd {
-	if lines == nil {
-		return nil
-	}
-	return func() tea.Msg {
-		for lines != nil || errs != nil {
-			select {
-			case l, ok := <-lines:
-				if !ok {
-					return streamClosedMsg{sessionID: sessionID}
-				}
-				return logLineMsg{sessionID: sessionID, line: l}
-			case err, ok := <-errs:
-				if !ok {
-					errs = nil
-					continue
-				}
-				if err != nil {
-					return streamErrMsg{sessionID: sessionID, err: err}
-				}
-			}
-		}
-		return streamClosedMsg{sessionID: sessionID}
-	}
-}
-
-func waitForEvent(sessionID uint64, events <-chan docker.LifecycleEvent) tea.Cmd {
-	if events == nil {
-		return nil
-	}
-	return func() tea.Msg {
-		ev, ok := <-events
-		if !ok {
-			return nil
-		}
-		return lifecycleMsg{sessionID: sessionID, ev: ev}
-	}
 }
 
 func flushTickCmd() tea.Cmd {
@@ -2217,19 +2197,69 @@ func (m *AppModel) pollStatsCmd() tea.Cmd {
 	return func() tea.Msg {
 		tctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		out := make([]docker.ContainerStats, 0, len(containers))
+		results := make(chan docker.ContainerStats, len(containers))
+		jobs := make(chan docker.ContainerInfo, len(containers))
 		for _, c := range containers {
-			st, err := cli.ContainerStats(tctx, c.ID)
-			if err != nil {
-				continue
-			}
-			if c.ComposeService != "" {
-				st.Service = c.ComposeService
-			} else {
-				st.Service = c.Name
-			}
+			jobs <- c
+		}
+		close(jobs)
+		var wg sync.WaitGroup
+		for range min(6, len(containers)) {
+			wg.Go(func() {
+				for c := range jobs {
+					ctx, stop := context.WithTimeout(tctx, time.Second)
+					st, err := cli.ContainerStats(ctx, c.ID)
+					stop()
+					if err != nil {
+						continue
+					}
+					st.Service = c.ComposeService
+					if st.Service == "" {
+						st.Service = c.Name
+					}
+					results <- st
+				}
+			})
+		}
+		wg.Wait()
+		close(results)
+		var out []docker.ContainerStats
+		for st := range results {
 			out = append(out, st)
 		}
 		return statsMsg{sessionID: sid, stats: out}
+	}
+}
+
+func (m *AppModel) retireIncident() bool {
+	for i, inc := range m.incidents {
+		if i == m.selectedIdx || inc.cancel != nil {
+			continue
+		}
+		m.gate.Reset(inc.Event.Signature)
+		m.incidents = append(m.incidents[:i], m.incidents[i+1:]...)
+		if m.selectedIdx > i {
+			m.selectedIdx--
+		}
+		m.rebuildSigIndex()
+		return true
+	}
+	return false
+}
+
+// WaitForHistory drains outstanding saves before the CLI exits.
+func (m *AppModel) WaitForHistory() error {
+	done := make(chan struct{})
+	go func() { m.saves.Wait(); close(done) }()
+	select {
+	case <-done:
+		select {
+		case err := <-m.saveErrors:
+			return err
+		default:
+			return nil
+		}
+	case <-time.After(2 * time.Second):
+		return fmt.Errorf("timed out saving history")
 	}
 }

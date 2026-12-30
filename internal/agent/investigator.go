@@ -43,6 +43,7 @@ type Diagnosis struct {
 	Usage         llm.Usage
 	GeneratedAt   time.Time
 	RawFallback   string
+	Quality       string
 }
 
 // Config configures the read-only AI detective Investigator.
@@ -106,17 +107,18 @@ func (inv *Investigator) Investigate(ctx context.Context, ev detect.ErrorEvent) 
 	var gitDiffHint string
 	steps := 0
 	var finalText string
+	successful := 0
 
 	for step := 0; step < inv.cfg.MaxSteps; step++ {
 		steps++
-		resp, err := inv.provider.Complete(ctx, llm.Request{
+		resp, err := inv.complete(ctx, llm.Request{
 			Model:       inv.cfg.Model,
 			Messages:    msgs,
 			Tools:       toolDefs,
 			Temperature: &temp,
 		})
 		if err != nil {
-			return Diagnosis{}, err
+			return Diagnosis{Usage: totalUsage}, err
 		}
 		addUsage(&totalUsage, resp.Usage)
 
@@ -128,11 +130,17 @@ func (inv *Investigator) Investigate(ctx context.Context, ev detect.ErrorEvent) 
 		// Record assistant tool request and execute each read-only tool call.
 		msgs = append(msgs, resp.Message)
 		for _, tc := range resp.Message.ToolCalls {
+			if len(toolsCalled) >= 10 {
+				return Diagnosis{Usage: totalUsage}, fmt.Errorf("tool budget exhausted")
+			}
 			toolsCalled = append(toolsCalled, tc.Name)
 			result, execErr := inv.executeTool(ctx, tc)
 			if execErr != nil {
 				result = "TOOL_ERROR: " + execErr.Error()
-			} else if tc.Name == "git_diff" && gitDiffHint == "" {
+			} else {
+				successful++
+			}
+			if execErr == nil && tc.Name == "git_diff" && gitDiffHint == "" {
 				gitDiffHint = trimGitDiffHint(result)
 			}
 			msgs = append(msgs, llm.Message{
@@ -150,19 +158,30 @@ func (inv *Investigator) Investigate(ctx context.Context, ev detect.ErrorEvent) 
 			Role:    "user",
 			Content: "Stop calling tools now. Summarize your findings strictly as the requested JSON object based on the evidence gathered so far.",
 		})
-		resp, err := inv.provider.Complete(ctx, llm.Request{
+		resp, err := inv.complete(ctx, llm.Request{
 			Model:       inv.cfg.Model,
 			Messages:    msgs,
 			Temperature: &temp,
 		})
 		if err != nil {
-			return Diagnosis{}, err
+			return Diagnosis{Usage: totalUsage}, err
 		}
 		addUsage(&totalUsage, resp.Usage)
 		finalText = strings.TrimSpace(resp.Message.Content)
 	}
 
-	diag := parseDiagnosis(ev, finalText)
+	if finalText == "" {
+		return Diagnosis{Usage: totalUsage}, fmt.Errorf("empty AI response")
+	}
+	diag := parseDiagnosis(ev, redact.Scrub(finalText))
+	switch {
+	case diag.RawFallback != "" || diag.RootCause == "" || diag.SuggestedFix == "":
+		diag.Quality = "Partial diagnosis"
+	case successful == 0 || len(diag.Evidence) == 0:
+		diag.Quality = "Possible cause · unverified"
+	default:
+		diag.Quality = "Tool results and model evidence available"
+	}
 	diag.StepsUsed = steps
 	diag.ToolsCalled = toolsCalled
 	diag.GitDiffHint = gitDiffHint
@@ -204,6 +223,9 @@ func (inv *Investigator) FollowUp(ctx context.Context, ev detect.ErrorEvent, dia
 		llm.Message{Role: "user", Content: fmt.Sprintf("Incident context:\n%s\n\nPrevious diagnosis:\nSummary: %s\nRoot cause: %s\nLocation: %s:%d\nSuggested fix: %s",
 			formatInitialEventPrompt(ev), diag.Summary, diag.RootCause, diag.AffectedFile, diag.AffectedLine, diag.SuggestedFix)},
 	)
+	if len(history) > 10 {
+		history = history[len(history)-10:]
+	}
 	alreadyTrailing := false
 	for i, h := range history {
 		scrubbed := redact.Scrub(h.Content)
@@ -221,8 +243,9 @@ func (inv *Investigator) FollowUp(ctx context.Context, ev detect.ErrorEvent, dia
 
 	toolDefs := inv.toolDefinitions()
 	var totalUsage llm.Usage
+	remaining := 8
 	for step := 0; step < inv.cfg.FollowUpSteps; step++ {
-		resp, err := inv.provider.Complete(ctx, llm.Request{
+		resp, err := inv.complete(ctx, llm.Request{
 			Model:       inv.cfg.Model,
 			Messages:    msgs,
 			Tools:       toolDefs,
@@ -234,11 +257,19 @@ func (inv *Investigator) FollowUp(ctx context.Context, ev detect.ErrorEvent, dia
 		addUsage(&totalUsage, resp.Usage)
 
 		if len(resp.Message.ToolCalls) == 0 {
-			return strings.TrimSpace(resp.Message.Content), totalUsage, nil
+			answer := strings.TrimSpace(resp.Message.Content)
+			if answer == "" {
+				return "", totalUsage, fmt.Errorf("empty follow-up response")
+			}
+			return redact.Scrub(answer), totalUsage, nil
 		}
 
 		msgs = append(msgs, resp.Message)
 		for _, tc := range resp.Message.ToolCalls {
+			remaining--
+			if remaining < 0 {
+				return "", totalUsage, fmt.Errorf("follow-up tool budget exhausted")
+			}
 			result, execErr := inv.executeTool(ctx, tc)
 			if execErr != nil {
 				result = "TOOL_ERROR: " + execErr.Error()
@@ -252,7 +283,7 @@ func (inv *Investigator) FollowUp(ctx context.Context, ev detect.ErrorEvent, dia
 		}
 	}
 
-	return "Reached follow-up tool step limit before finishing the answer.", totalUsage, nil
+	return "", totalUsage, fmt.Errorf("follow-up incomplete: tool step limit reached")
 }
 
 func (inv *Investigator) toolDefinitions() []llm.ToolDefinition {
@@ -369,5 +400,23 @@ func stripJSONFences(s string) string {
 func addUsage(dst *llm.Usage, src llm.Usage) {
 	dst.PromptTokens += src.PromptTokens
 	dst.CompletionTokens += src.CompletionTokens
+	if src.TotalTokens == 0 {
+		src.TotalTokens = src.PromptTokens + src.CompletionTokens
+	}
+	dst.Incomplete = dst.Incomplete || src.TotalTokens == 0 || src.Incomplete
 	dst.TotalTokens += src.TotalTokens
+}
+
+func (inv *Investigator) complete(ctx context.Context, req llm.Request) (llm.Response, error) {
+	budget := 128 << 10
+	for _, msg := range req.Messages {
+		budget -= len(msg.Content) + len(msg.ExtraContent)
+		for _, call := range msg.ToolCalls {
+			budget -= len(call.Arguments) + len(call.ExtraContent)
+		}
+	}
+	if budget < 0 {
+		return llm.Response{}, fmt.Errorf("AI context too large; narrow the log or start a shorter conversation")
+	}
+	return inv.provider.Complete(ctx, req)
 }

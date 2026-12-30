@@ -655,3 +655,59 @@ func TestAssemblerIgnoresStructuredJSONInfoAndWarnWithNullError(t *testing.T) {
 		}
 	}
 }
+
+func TestIndependentErrorsAndHTTPStatus(t *testing.T) {
+	if Signature("api", "ERROR GET /orders 500") == Signature("api", "ERROR GET /orders 503") {
+		t.Fatal("merged different responses")
+	}
+	a := NewAssembler()
+	a.Ingest(LogEntry{Message: "TypeError: first"})
+	if a.Ingest(LogEntry{Message: "TypeError: second"}) == nil || len(a.Flush()) != 1 {
+		t.Fatal("merged independent errors")
+	}
+}
+func TestIgnoreErrorsPreserveRulesAndDisk(t *testing.T) {
+	path := filepath.Join(t.TempDir(), IgnoreFileName)
+	for _, content := range []string{"# user note\n\nvalid\nre:[\n", "valid\n"} {
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+		il, err := LoadIgnoreFile(path)
+		if !il.Matches(ErrorEvent{Headline: "valid"}) {
+			t.Fatal("lost valid rules")
+		}
+		if strings.Contains(content, "[") {
+			if err == nil || !strings.Contains(err.Error(), "4") {
+				t.Fatal("missing line error")
+			}
+		} else {
+			if err := os.WriteFile(path, []byte("external"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if il.AddSignature("abc", "test") == nil || il.Len() != 1 {
+			t.Fatal("did not roll back")
+		}
+	}
+}
+
+func TestReadmeIgnoreRules(t *testing.T) {
+	raw, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(raw), "#### `.vigilignore` Rules")
+	if !ok {
+		t.Fatal("missing ignore section")
+	}
+	_, body, _ := strings.Cut(section, "```text")
+	rules, _, _ := strings.Cut(body, "```")
+	path := filepath.Join(t.TempDir(), IgnoreFileName)
+	if err := os.WriteFile(path, []byte(rules), 0600); err != nil {
+		t.Fatal(err)
+	}
+	il, err := LoadIgnoreFile(path)
+	if err != nil || !il.Matches(ErrorEvent{Signature: "9f4a21c8b7e103d2"}) || !il.Matches(ErrorEvent{Headline: "ECONNRESET at health"}) || !il.Matches(ErrorEvent{RawBlock: "deprecated warning"}) {
+		t.Fatal("README examples", err)
+	}
+}

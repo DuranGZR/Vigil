@@ -122,11 +122,23 @@ func (a *Assembler) stateFor(containerID, stream string) *streamState {
 
 // Ingest processes one log entry and returns any completed ErrorEvent flushed by this line.
 func (a *Assembler) Ingest(entry LogEntry) *ErrorEvent {
-	msg := redact.Scrub(StripANSI(strings.TrimRight(entry.Message, "\r\n")))
+	_, ev := a.IngestWithDisplay(entry)
+	return ev
+}
+
+// IngestWithDisplay shares the sanitized line between the terminal and the detector.
+func (a *Assembler) IngestWithDisplay(entry LogEntry) (string, *ErrorEvent) {
+	entry.Message = redact.Scrub(StripANSI(strings.TrimRight(entry.Message, "\r\n")))
+	if len(entry.Message) > 16384 {
+		entry.Message = entry.Message[:16384] + " … [truncated]"
+	}
+	return formatContextLine(entry), a.ingestClean(entry)
+}
+func (a *Assembler) ingestClean(entry LogEntry) *ErrorEvent {
+	msg := entry.Message
 	if strings.TrimSpace(msg) == "" {
 		return nil
 	}
-	entry.Message = msg
 
 	st := a.stateFor(entry.ContainerID, entry.Stream)
 	ts := entry.Timestamp
@@ -153,12 +165,12 @@ func (a *Assembler) Ingest(entry LogEntry) *ErrorEvent {
 
 		// Current line does not continue the active stacktrace: flush active event first.
 		flushed := a.finalize(st)
-		st.ring.Push(formatContextLine(entry))
 
 		// If the new line itself starts a new error, begin capturing it immediately.
 		if sev, headline, ok := classifyLine(msg); ok {
 			a.startEvent(st, entry, ts, appendTime, sev, headline, msg)
 		}
+		st.ring.Push(formatContextLine(entry))
 		return flushed
 	}
 
@@ -192,6 +204,22 @@ func (a *Assembler) FlushStale(now time.Time, quietWindow time.Duration) []Error
 		}
 	}
 	return out
+}
+
+// RetainContainers drops old context when Compose replaces container IDs.
+func (a *Assembler) RetainContainers(active map[string]bool) []ErrorEvent {
+	var pending []ErrorEvent
+	for key, st := range a.streams {
+		id, _, _ := strings.Cut(key, ":")
+		if !active[id] {
+			if st.active != nil {
+				pending = append(pending, *a.finalize(st))
+			}
+			delete(a.streams, key)
+			delete(a.contextRings, id)
+		}
+	}
+	return pending
 }
 
 func (a *Assembler) startEvent(st *streamState, entry LogEntry, ts, appendTime time.Time, sev Severity, headline, rawLine string) {
@@ -238,7 +266,7 @@ func (a *Assembler) finalize(st *streamState) *ErrorEvent {
 }
 
 func formatContextLine(entry LogEntry) string {
-	clean := redact.Scrub(StripANSI(entry.Message))
+	clean := entry.Message
 	if entry.Service != "" {
 		return fmt.Sprintf("[%s] %s", entry.Service, clean)
 	}
@@ -340,6 +368,11 @@ func isContinuationLine(msg string, activeLines []string) bool {
 	}
 	if strings.HasPrefix(msg, " ") || strings.HasPrefix(msg, "\t") {
 		return true
+	}
+	if !strings.HasPrefix(first, "Traceback (most recent call last):") && !strings.HasPrefix(msg, "Caused by:") && !strings.HasPrefix(msg, "Suppressed:") {
+		if _, _, ok := classifyLine(msg); ok {
+			return false
+		}
 	}
 	if continuationRe.MatchString(msg) {
 		return true

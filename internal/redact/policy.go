@@ -80,6 +80,12 @@ func (p *Policy) ValidatePath(target string) (string, error) {
 		return "", fmt.Errorf("access denied: path %q escapes project root", target)
 	}
 
+	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+		switch strings.ToLower(part) {
+		case ".git", ".vigil", ".ssh", ".aws", ".gnupg", ".kube":
+			return "", fmt.Errorf("access denied: private directory")
+		}
+	}
 	base := strings.ToLower(filepath.Base(candidate))
 	if isSensitiveFilename(base) {
 		return "", fmt.Errorf("access denied: %q is a sensitive file", filepath.Base(candidate))

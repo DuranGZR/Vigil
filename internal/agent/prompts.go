@@ -82,6 +82,12 @@ func BuildFixPrompt(ev detect.ErrorEvent, d Diagnosis, opts PromptBundleOptions)
 		)
 	}
 	summary := nonEmptyStr(d.Summary, ev.Headline)
+	if d.Quality != "" {
+		fmt.Fprintf(&b, "- **Assessment:** %s\n", d.Quality)
+	}
+	if len(d.ToolsCalled) > 0 {
+		fmt.Fprintf(&b, "- **Tools requested:** %s\n", strings.Join(d.ToolsCalled, ", "))
+	}
 	if summary != "" {
 		fmt.Fprintf(&b, "- **Error:** %s\n", summary)
 	}
@@ -178,6 +184,9 @@ func BuildCompactPrompt(ev detect.ErrorEvent, d Diagnosis, opts PromptBundleOpti
 			header += ", spike"
 		}
 		header += ")"
+	}
+	if d.Quality != "" {
+		header += " [" + d.Quality + "]"
 	}
 	header += ": " + nonEmptyStr(d.Summary, ev.Headline)
 	b.WriteString(header)

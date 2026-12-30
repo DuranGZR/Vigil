@@ -1,9 +1,9 @@
 package docker
 
 import (
-	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -192,25 +192,23 @@ func (c *Client) FetchLogs(ctx context.Context, id string, opts LogOptions) ([]L
 	}
 	defer func() { _ = rc.Close() }()
 
-	// Drain into memory via DemuxStream so TTY and multiplexed formats share one code path.
-	var buf bytes.Buffer
-	if _, err := buf.ReadFrom(rc); err != nil {
-		return nil, fmt.Errorf("read logs for %q: %w", id, err)
-	}
-
+	limited := &io.LimitedReader{R: rc, N: (8 << 20) + 1}
 	out := make(chan LogLine, 256)
 	done := make(chan error, 1)
 	go func() {
 		defer close(out)
-		done <- DemuxStream(ctx, &buf, info.TTY, info, out)
+		done <- DemuxStream(ctx, limited, info.TTY, info, out)
 	}()
 
 	var lines []LogLine
 	for l := range out {
 		lines = append(lines, l)
 	}
-	if err := <-done; err != nil && ctx.Err() == nil {
+	if err := <-done; err != nil {
 		return nil, err
+	}
+	if limited.N == 0 {
+		return nil, fmt.Errorf("log snapshot exceeds 8 MiB")
 	}
 	return lines, nil
 }

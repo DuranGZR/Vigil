@@ -255,16 +255,15 @@ func TestSessionSwitchResetsStateAndDropsStaleMessages(t *testing.T) {
 	m.filterOpen = true
 	m.filterQuery = "checkout"
 	m.followUpOpen = true
-	m.followUpLoading = true
 	m.analyzingCount = 2
 
 	_ = m.attachTarget(tB)
 	if m.sessionID == oldSID {
 		t.Fatal("expected sessionID to increment on attachTarget")
 	}
-	if m.promptPreviewOpen || m.promptScroll != 0 || m.filterOpen || m.filterQuery != "" || m.followUpOpen || m.followUpLoading || m.analyzingCount != 0 {
-		t.Fatalf("expected modal/UI state reset on switch, got preview=%t scroll=%d filter=%t/%q follow=%t/%t analyzing=%d",
-			m.promptPreviewOpen, m.promptScroll, m.filterOpen, m.filterQuery, m.followUpOpen, m.followUpLoading, m.analyzingCount)
+	if m.promptPreviewOpen || m.promptScroll != 0 || m.filterOpen || m.filterQuery != "" || m.followUpOpen || m.analyzingCount != 0 {
+		t.Fatalf("expected modal/UI state reset on switch, got preview=%t scroll=%d filter=%t/%q follow=%t analyzing=%d",
+			m.promptPreviewOpen, m.promptScroll, m.filterOpen, m.filterQuery, m.followUpOpen, m.analyzingCount)
 	}
 
 	// Inject stale messages carrying the previous sessionID and confirm they are dropped.
@@ -956,8 +955,8 @@ func TestDiagnosedIncidentSkipsAutoReanalysisAndPreservesOnFailure(t *testing.T)
 	// Mark diagnosis complete.
 	_, _ = m.Update(diagnosisMsg{
 		sessionID: m.sessionID,
-		signature: ev.Signature,
-		diag:      agent.Diagnosis{Summary: "missing collector", RootCause: "no otlp on 4318", Usage: llm.Usage{TotalTokens: 420}},
+		signature: ev.Signature, request: m.incidents[0].request,
+		diag: agent.Diagnosis{Summary: "missing collector", RootCause: "no otlp on 4318", Usage: llm.Usage{TotalTokens: 420}},
 	})
 	if m.incidents[0].State != IncidentDiagnosed {
 		t.Fatalf("expected IncidentDiagnosed, got %v", m.incidents[0].State)
@@ -980,8 +979,8 @@ func TestDiagnosedIncidentSkipsAutoReanalysisAndPreservesOnFailure(t *testing.T)
 	_ = m.reanalyzeSelectedCmd()
 	_, _ = m.Update(diagnosisMsg{
 		sessionID: m.sessionID,
-		signature: ev.Signature,
-		err:       errors.New("HTTP 429 quota exceeded"),
+		signature: ev.Signature, request: m.incidents[0].request,
+		err: errors.New("HTTP 429 quota exceeded"),
 	})
 	if m.incidents[0].State != IncidentDiagnosed || m.incidents[0].Diagnosis == nil {
 		t.Fatalf("expected previous diagnosis preserved after failed re-analyze, state=%v diag=%v", m.incidents[0].State, m.incidents[0].Diagnosis)
@@ -1016,7 +1015,7 @@ func TestV120AutoReconnectInitialTailMultiLineFollowUpAndVerify(t *testing.T) {
 	_, _ = m.Update(initialTailMsg{
 		sessionID: m.sessionID,
 		lines: []docker.LogLine{
-			{ContainerID: "c-old", Service: "api", Message: "ERROR should not trigger AI on initial tail", Timestamp: time.Now()},
+			{ContainerID: "c-old", Service: "api", Message: "ERROR should not trigger AI on initial tail", Timestamp: m.watchStart.Add(-time.Second)},
 		},
 	})
 	if m.logRing.Len() != 1 || len(m.incidents) != 0 {

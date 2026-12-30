@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -21,7 +23,7 @@ import (
 	"github.com/DuranGZR/Vigil/internal/tui"
 )
 
-const version = "v1.2.0"
+const version = "v1.3.0"
 
 type cliFlags struct {
 	sourceRoot string
@@ -103,8 +105,7 @@ func newRootCmd() *cobra.Command {
 		Use:   "version",
 		Short: "Print vigil version and active non-secret config",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			loadDefaultEnvFiles()
-			cfg, err := config.Load()
+			cfg, err := resolveConfig(flags)
 			if err != nil {
 				return err
 			}
@@ -153,16 +154,9 @@ func newRootCmd() *cobra.Command {
 }
 
 func runCockpit(flags cliFlags) error {
-	loadDefaultEnvFiles()
-	cfg, err := config.Load()
+	cfg, err := resolveConfig(flags)
 	if err != nil {
 		return err
-	}
-	if strings.TrimSpace(flags.model) != "" {
-		cfg.Model = strings.TrimSpace(flags.model)
-	}
-	if strings.TrimSpace(flags.baseURL) != "" {
-		cfg.BaseURL = strings.TrimRight(strings.TrimSpace(flags.baseURL), "/")
 	}
 	if flags.noToast {
 		cfg.ToastEnabled = false
@@ -189,7 +183,8 @@ func runCockpit(flags cliFlags) error {
 
 	// Allow keyless mode when pointing at a local endpoint (e.g. Ollama on localhost).
 	var provider llm.Provider
-	isLocal := strings.Contains(cfg.BaseURL, "localhost") || strings.Contains(cfg.BaseURL, "127.0.0.1")
+	endpoint, _ := url.Parse(cfg.BaseURL)
+	isLocal := localHost(endpoint.Hostname())
 	if cfg.APIKey.IsSet() || isLocal {
 		provider = llm.NewOpenAICompatClient(cfg.BaseURL, cfg.APIKey, nil)
 	}
@@ -212,47 +207,111 @@ func runCockpit(flags cliFlags) error {
 
 	prog := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	_, err = prog.Run()
+	if saveErr := model.WaitForHistory(); saveErr != nil && err == nil {
+		return saveErr
+	}
 	return err
 }
 
-// loadDefaultEnvFiles loads project-local .env first, then global user config fallbacks
-// without overwriting already-set environment variables.
-func loadDefaultEnvFiles() {
-	loadDotEnv(".env")
-	if cfgDir, err := os.UserConfigDir(); err == nil && strings.TrimSpace(cfgDir) != "" {
-		loadDotEnv(filepath.Join(cfgDir, "vigil", ".env"))
-	}
-	if homeDir, err := os.UserHomeDir(); err == nil && strings.TrimSpace(homeDir) != "" {
-		loadDotEnv(filepath.Join(homeDir, ".vigil", ".env"))
-	}
+func localHost(host string) bool {
+	return strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
 }
 
-// loadDotEnv reads KEY=VALUE lines from path without overwriting existing environment variables.
-func loadDotEnv(path string) {
-	f, err := os.Open(path)
-	if err != nil {
-		return
-	}
-	defer func() { _ = f.Close() }()
+type settings map[string]string
 
+func readSettings(path string) (settings, error) {
+	out := settings{}
+	f, err := os.Open(path)
+	if os.IsNotExist(err) {
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		idx := strings.IndexByte(line, '=')
-		if idx <= 0 {
-			continue
-		}
-		key := strings.TrimSpace(line[:idx])
-		val := strings.TrimSpace(line[idx+1:])
-		val = strings.Trim(val, `"'`)
-		if key == "" {
-			continue
-		}
-		if _, exists := os.LookupEnv(key); !exists {
-			_ = os.Setenv(key, val)
+		k, v, ok := strings.Cut(sc.Text(), "=")
+		k = strings.TrimSpace(k)
+		if ok && (strings.HasPrefix(k, "VIGIL_") || k == "GEMINI_API_KEY") {
+			out[k] = strings.Trim(strings.TrimSpace(v), "'\"")
 		}
 	}
+	return out, sc.Err()
+}
+
+func resolveConfig(flags cliFlags) (config.Config, error) {
+	env := settings{}
+	for _, entry := range os.Environ() {
+		k, v, _ := strings.Cut(entry, "=")
+		env[k] = v
+	}
+	paths := []string{filepath.Join(flags.sourceRoot, ".env")}
+	if dir, err := os.UserConfigDir(); err == nil {
+		paths = append(paths, filepath.Join(dir, "vigil", ".env"))
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		paths = append(paths, filepath.Join(home, ".vigil", ".env"))
+	}
+	layers := []settings{env}
+	for _, path := range paths {
+		v, err := readSettings(path)
+		if err != nil {
+			return config.Config{}, fmt.Errorf("read %s: %w", path, err)
+		}
+		layers = append(layers, v)
+	}
+	return mergeSettings(flags, layers...)
+}
+
+func mergeSettings(flags cliFlags, layers ...settings) (config.Config, error) {
+	merged := settings{}
+	for _, layer := range layers {
+		for k, v := range layer {
+			if _, ok := merged[k]; !ok {
+				merged[k] = v
+			}
+		}
+	}
+	if flags.baseURL != "" {
+		merged["VIGIL_BASE_URL"] = flags.baseURL
+	}
+	if flags.model != "" {
+		merged["VIGIL_MODEL"] = flags.model
+	}
+	delete(merged, "VIGIL_API_KEY")
+	delete(merged, "GEMINI_API_KEY")
+	cfg, err := config.LoadFromEnv(func(k string) (string, bool) { v, ok := merged[k]; return v, ok })
+	if err != nil {
+		return cfg, err
+	}
+	u, err := url.Parse(cfg.BaseURL)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && !(u.Scheme == "http" && localHost(u.Hostname()))) {
+		return cfg, fmt.Errorf("expected HTTPS provider URL or local HTTP endpoint without credentials, query or fragment")
+	}
+	// A key is bound to the endpoint declared in its own settings layer.
+	for i, layer := range layers {
+		base := strings.TrimRight(strings.TrimSpace(layer["VIGIL_BASE_URL"]), "/")
+		if base == "" {
+			base = config.DefaultBaseURL
+		}
+		if base != cfg.BaseURL {
+			continue
+		}
+		key, exists := layer["VIGIL_API_KEY"]
+		if strings.TrimSpace(key) == "" && base == config.DefaultBaseURL {
+			key, exists = layer["GEMINI_API_KEY"]
+		}
+		if exists && strings.TrimSpace(key) != "" {
+			cfg.APIKey = config.NewSecret(strings.TrimSpace(key))
+			cfg.KeySource = "global"
+			if i == 0 {
+				cfg.KeySource = "environment"
+			} else if i == 1 {
+				cfg.KeySource = "project"
+			}
+			break
+		}
+	}
+	return cfg, nil
 }

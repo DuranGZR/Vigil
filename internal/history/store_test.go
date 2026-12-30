@@ -71,3 +71,20 @@ func TestStoreSaveRedactsAndListsNewestFirst(t *testing.T) {
 		t.Fatalf("expected newest report first, got %+v", recs[0])
 	}
 }
+
+func TestSameSecondReportsKeepBoth(t *testing.T) {
+	s := NewStore(t.TempDir())
+	ev := detect.ErrorEvent{Service: "api", Signature: "ab", Timestamp: time.Now()}
+	first, err := s.Save(ev, agent.Diagnosis{Summary: "first"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.Save(ev, agent.Diagnosis{Summary: "second"})
+	if err != nil || first == second {
+		t.Fatal("collision", err)
+	}
+	b, err := os.ReadFile(first)
+	if err != nil || !strings.Contains(string(b), "first") {
+		t.Fatal("overwritten")
+	}
+}

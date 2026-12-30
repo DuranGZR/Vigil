@@ -1,0 +1,11 @@
+name: vigil-shop
+services:
+  api:
+    image: node:24-alpine
+    user: node
+    network_mode: none
+    read_only: true
+    working_dir: /app
+    volumes:
+      - ./src:/app/src:ro
+    command: ["node", "src/orders.ts"]

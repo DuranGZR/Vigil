@@ -73,24 +73,22 @@ func NewDemoModel(width, height int) *AppModel {
 	diag1 := agent.Diagnosis{
 		EventID:      ev1.ID,
 		Signature:    ev1.Signature,
-		Summary:      "calculateTotal() crashes when cart is missing or undefined on /checkout.",
-		RootCause:    "checkoutHandler() passes req.body.cart straight to calculateTotal() after a recent refactor in git_diff removed the empty-cart guard.",
+		Summary:      "Checkout fails for carts without a promotion.",
+		Quality:      "Tool results and model evidence available",
+		RootCause:    "When a cart has no promotion, cart.promo is undefined. Line 42 reads its discount without a guard.",
 		AffectedFile: "src/orders.ts",
 		AffectedLine: 42,
 		RelatedFiles: []string{"src/routes/checkout.ts:19"},
-		CodeSnippet: `File: src/orders.ts (lines 39-45)
+		CodeSnippet: `File: src/orders.ts (lines 39-44)
   39 | export function calculateTotal(cart: Cart) {
   40 |   const subtotal = cart.items.reduce((s, i) => s + i.price, 0)
   41 |   const shipping = subtotal > 500 ? 0 : 39
-  42 |   const finalTotal = subtotal + shipping - cart.promo.discount
-  43 |   return Math.max(0, finalTotal)
+  42 |   const due = subtotal + shipping - cart.promo.discount
+  43 |   return Math.max(0, due)
   44 | }`,
-		GitDiffHint: "-  if (!cart?.promo) return subtotal + shipping\n+  const finalTotal = subtotal + shipping - cart.promo.discount",
-		Evidence: []string{
-			"src/orders.ts:42 dereferences cart.promo.discount without checking cart.promo",
-			"git_diff shows optional chaining removed from checkout.ts:19 in the last edit",
-		},
-		SuggestedFix: "Use `cart.promo?.discount ?? 0` at src/orders.ts:42 and return HTTP 400 when cart is empty in checkout.ts:19.",
+		GitDiffHint:  "-  if (!cart.promo) return subtotal + shipping",
+		Evidence:     []string{"orders.ts:42 reads cart.promo.discount directly.", "The last diff removed the no-promo fallback."},
+		SuggestedFix: "Subtract (cart.promo?.discount ?? 0). Test both cart types.",
 		Verification: "npm test -- orders.spec.ts",
 		StepsUsed:    3,
 		ToolsCalled:  []string{"read_file", "git_diff", "docker_logs"},

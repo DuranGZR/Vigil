@@ -1,13 +1,14 @@
 package detect
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
+
+	"github.com/DuranGZR/Vigil/internal/config"
 )
 
 // IgnoreFileName is the default filename storing persisted ignore rules in a project root.
@@ -25,6 +26,8 @@ type IgnoreRule struct {
 //   - re:<pattern>      case-insensitive regex match against headline
 //   - <substring>       case-insensitive literal substring match against headline or raw block
 type IgnoreList struct {
+	original   string
+	loadErr    error
 	mu         sync.RWMutex
 	path       string
 	rules      []IgnoreRule
@@ -48,36 +51,30 @@ func LoadIgnoreFile(path string) (*IgnoreList, error) {
 		return il, nil
 	}
 
-	f, err := os.Open(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return il, nil
-		}
-		return nil, fmt.Errorf("open ignore file %q: %w", path, err)
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return il, nil
 	}
-	defer func() { _ = f.Close() }()
-
+	if err != nil {
+		il.loadErr = err
+		return il, err
+	}
+	il.original = string(data)
 	var pendingNote string
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
-			pendingNote = ""
-			continue
-		}
+	for i, raw := range strings.Split(il.original, "\n") {
+		line := strings.TrimSpace(raw)
 		if strings.HasPrefix(line, "#") {
 			pendingNote = strings.TrimSpace(strings.TrimPrefix(line, "#"))
 			continue
 		}
-		if err := il.addRuleLocked(line, pendingNote); err != nil {
-			return nil, fmt.Errorf("invalid rule %q in %q: %w", line, path, err)
+		if line != "" {
+			if err := il.addRuleLocked(line, pendingNote); err != nil && il.loadErr == nil {
+				il.loadErr = fmt.Errorf(".vigilignore line %d: invalid rule; edit file and reload", i+1)
+			}
 		}
 		pendingNote = ""
 	}
-	if err := sc.Err(); err != nil {
-		return nil, fmt.Errorf("read ignore file %q: %w", path, err)
-	}
-	return il, nil
+	return il, il.loadErr
 }
 
 func (il *IgnoreList) addRuleLocked(rule, note string) error {
@@ -175,30 +172,72 @@ func (il *IgnoreList) rebuildIndexLocked() {
 }
 
 func (il *IgnoreList) writeFileLocked() error {
-	if strings.TrimSpace(il.path) == "" {
+	if il.path == "" {
 		return nil
 	}
-	if len(il.rules) == 0 {
-		if err := os.Remove(il.path); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("remove empty ignore file %q: %w", il.path, err)
-		}
-		return nil
+	if il.loadErr != nil {
+		return il.loadErr
 	}
-	if err := os.MkdirAll(filepath.Dir(il.path), 0o755); err != nil {
-		return fmt.Errorf("create ignore dir: %w", err)
+	raw, err := os.ReadFile(il.path)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if string(raw) != il.original {
+		return fmt.Errorf(".vigilignore changed on disk; reload before editing")
+	}
+	if err := os.MkdirAll(filepath.Dir(il.path), 0755); err != nil {
+		return err
 	}
 	var b strings.Builder
-	for i, r := range il.rules {
-		if i > 0 {
-			b.WriteByte('\n')
+	seen := map[string]bool{}
+	lines := strings.Split(il.original, "\n")
+	for i, line := range lines {
+		s := strings.TrimSpace(line)
+		if strings.HasPrefix(s, "#") {
+			if i+1 < len(lines) {
+				next := strings.TrimSpace(lines[i+1])
+				if next != "" && !strings.HasPrefix(next, "#") && !il.hasRuleLocked(next) {
+					continue
+				}
+			}
+		} else if s != "" {
+			if !il.hasRuleLocked(s) {
+				continue
+			}
+			seen[s] = true
 		}
-		if r.Note != "" {
-			fmt.Fprintf(&b, "# %s\n", r.Note)
+		if i < len(lines)-1 || line != "" {
+			b.WriteString(line + "\n")
 		}
-		fmt.Fprintf(&b, "%s\n", r.Raw)
 	}
-	if err := os.WriteFile(il.path, []byte(b.String()), 0o600); err != nil {
-		return fmt.Errorf("write ignore file %q: %w", il.path, err)
+	for _, rule := range il.rules {
+		if seen[rule.Raw] {
+			continue
+		}
+		if rule.Note != "" {
+			fmt.Fprintf(&b, "# %s\n", rule.Note)
+		}
+		b.WriteString(rule.Raw + "\n")
+	}
+	if strings.TrimSpace(b.String()) == "" {
+		if err := os.Remove(il.path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		il.original = ""
+		return nil
+	}
+	if err := config.WritePrivate(il.path, []byte(b.String())); err != nil {
+		return err
+	}
+	il.original = b.String()
+	return nil
+}
+
+func (il *IgnoreList) commitLocked(previous []IgnoreRule) error {
+	if err := il.writeFileLocked(); err != nil {
+		il.rules = previous
+		il.rebuildIndexLocked()
+		return err
 	}
 	return nil
 }
@@ -215,6 +254,13 @@ func (il *IgnoreList) Matches(ev ErrorEvent) bool {
 		return true
 	}
 
+	// Keep pre-HTTP-status signatures valid for existing mute files.
+	if len(il.sigs) > 0 && httpContextRe.MatchString(ev.Headline) {
+		legacy := normalizedSignature(ev.Service, numRe.ReplaceAllString(Normalize(ev.Headline), "<NUM>"))
+		if _, ok := il.sigs[legacy]; ok {
+			return true
+		}
+	}
 	lowerHead := strings.ToLower(ev.Headline)
 	lowerRaw := strings.ToLower(ev.RawBlock)
 	for _, sub := range il.substrings {
@@ -270,7 +316,7 @@ func (il *IgnoreList) AddSignature(sig, note string) error {
 	if strings.TrimSpace(il.path) == "" {
 		return nil
 	}
-	return il.writeFileLocked()
+	return il.commitLocked(il.rules[:len(il.rules)-1])
 }
 
 // Rules returns a snapshot copy of all active ignore rules in order.
@@ -307,10 +353,11 @@ func (il *IgnoreList) RemoveRule(raw string, persist bool) error {
 	if idx < 0 {
 		return nil
 	}
+	previous := append([]IgnoreRule(nil), il.rules...)
 	il.rules = append(il.rules[:idx], il.rules[idx+1:]...)
 	il.rebuildIndexLocked()
 	if persist {
-		return il.writeFileLocked()
+		return il.commitLocked(previous)
 	}
 	return nil
 }
@@ -322,10 +369,11 @@ func (il *IgnoreList) Clear(persist bool) error {
 	}
 	il.mu.Lock()
 	defer il.mu.Unlock()
+	previous := il.rules
 	il.rules = nil
 	il.rebuildIndexLocked()
 	if persist {
-		return il.writeFileLocked()
+		return il.commitLocked(previous)
 	}
 	return nil
 }

@@ -25,14 +25,7 @@ type cockpitLayout struct {
 }
 
 func computeCockpitLayout(m *AppModel) cockpitLayout {
-	w := m.width
-	if w < 70 {
-		w = 80
-	}
-	h := m.height
-	if h < 20 {
-		h = 24
-	}
+	w, h := m.width, m.height
 	bodyH := h - 2
 	if bodyH < 12 {
 		bodyH = 12
@@ -179,7 +172,17 @@ func renderCockpitHeader(m *AppModel, width int) string {
 	}
 
 	var status string
+	failed := 0
+	for _, s := range m.streams {
+		if s.failed {
+			failed++
+		}
+	}
 	switch {
+	case m.streamErr != "":
+		status = styleAmberText.Render("events reconnecting")
+	case failed > 0:
+		status = styleAmberText.Render(fmt.Sprintf("%d/%d live · retrying", len(m.streams)-failed, len(m.streams)))
 	case m.analyzingCount > 0:
 		frame := spinnerFrames[m.spinnerIdx%len(spinnerFrames)]
 		label := "analyzing"
@@ -187,8 +190,6 @@ func renderCockpitHeader(m *AppModel, width int) string {
 			label = fmt.Sprintf("analyzing %.1fs", time.Since(m.analyzingSince).Seconds())
 		}
 		status = styleAmberText.Render(frame) + " " + styleSecondary.Render(label)
-	case m.streamErr != "":
-		status = styleCrimsonText.Render("●") + " " + styleCrimsonSoft.Render("stream err")
 	case m.activeTarget != nil:
 		status = styleEmeraldText.Render("●") + " " + styleSecondary.Render("watching")
 	default:
@@ -206,16 +207,23 @@ func renderCockpitHeader(m *AppModel, width int) string {
 	}
 
 	if m.confirmRestartTarget != "" {
-		left += styleDim.Render("   ") + styleAmberText.Bold(true).Render("restart "+m.confirmRestartTarget+"? y/n")
+		prompt := "Restart " + truncateDisplay(m.confirmRestartTarget, width-25) + "? y/n"
+		return styleHeaderBar.Width(width).MaxWidth(width).MaxHeight(1).Render(styleAmberText.Render(prompt))
+	}
+	if m.confirmClear {
+		return styleHeaderBar.Width(width).Render("Clear all mute rules? y/n")
+	}
+	if m.ignoreErr != nil && m.flashMsg == "" {
+		left += styleAmberText.Render("  " + truncateDisplay(m.ignoreErr.Error(), width/2))
 	} else if m.flashMsg != "" {
-		msg := truncateDisplay(m.flashMsg, 32)
+		msg := truncateDisplay(m.flashMsg, max(20, width-lipgloss.Width(left)-7))
 		if m.flashIsErr {
 			left += styleDim.Render("   ") + styleCrimsonSoft.Render("▲ "+msg)
 		} else {
 			left += styleDim.Render("   ") + styleEmeraldText.Render("✓ "+msg)
 		}
 	} else if m.provider == nil {
-		left += styleDim.Render("   ") + styleAmberText.Render("no API key")
+		left += styleDim.Render("   ") + styleAmberText.Render("AI off · no API key")
 	} else if m.filterQuery != "" {
 		left += styleDim.Render("   ") + styleSecondary.Render("filter: "+truncateDisplay(m.filterQuery, 18))
 	} else if m.notifier != nil && m.notifier.IsMuted() {
@@ -240,10 +248,17 @@ func renderCockpitHeader(m *AppModel, width int) string {
 	if res := formatResourceSummary(m); res != "" {
 		parts = append(parts, res)
 	}
+	usage := strconv.Itoa(m.totalTokens)
+	if m.usageUnknown {
+		usage += "+"
+		if m.totalTokens == 0 {
+			usage = "?"
+		}
+	}
 	parts = append(parts,
 		styleMuted.Render(strconv.Itoa(m.linesSeen)+" lines"),
 		styleText.Render(strconv.Itoa(len(m.incidents)))+styleMuted.Render(" errs"),
-		styleMuted.Render(strconv.Itoa(m.totalTokens)+" tok"),
+		styleMuted.Render(usage+" tok"),
 	)
 	sep := styleDim.Render(" · ")
 	metrics := strings.Join(parts, sep)
@@ -269,6 +284,9 @@ func formatResourceSummary(m *AppModel) string {
 	var totalCPU float64
 	var maxMem float64
 	for _, st := range m.statsByID {
+		if !st.Timestamp.IsZero() && time.Since(st.Timestamp) > 15*time.Second {
+			return "stats stale"
+		}
 		totalCPU += st.CPUPercent
 		if st.MemPercent > maxMem {
 			maxMem = st.MemPercent
@@ -330,12 +348,16 @@ func renderIncidentsPanel(m *AppModel, outerW, outerH int) string {
 	if len(m.incidents) == 0 {
 		b.WriteString(styleEmeraldText.Render("● ") + styleSecondary.Render("no errors detected"))
 		b.WriteString("\n")
-		b.WriteString(styleDim.Render("watching live stream at 0 tokens"))
+		b.WriteString(styleDim.Render("waiting for new events"))
 		b.WriteString("\n")
-		b.WriteString(styleDim.Render("press h to scan the last 5 minutes"))
+		b.WriteString(styleDim.Render("h scan 5m · may use AI"))
 		if mutedCount > 0 {
 			b.WriteString("\n\n")
-			b.WriteString(styleAmberText.Render(fmt.Sprintf("%d muted in .vigilignore", mutedCount)))
+			label := "in .vigilignore"
+			if m.readOnly || m.sourceRoot == "" {
+				label = "this session"
+			}
+			b.WriteString(styleAmberText.Render(fmt.Sprintf("%d muted %s", mutedCount, label)))
 			b.WriteString("\n")
 			b.WriteString(styleDim.Render("press u to manage muted rules"))
 		}
@@ -398,7 +420,7 @@ func renderIncidentItem(inc *Incident, innerW int, selected bool, noAPIKey bool,
 			state = styleCrimsonSoft.Render(" · failed")
 		}
 	case IncidentSuppressed:
-		state = styleDim.Render(" · cooldown")
+		state = styleDim.Render(" · paused")
 	}
 
 	spark := ""
@@ -560,10 +582,14 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 		return renderIgnoreManagerPanel(m, outerW, innerW, innerH, borderColor)
 	}
 
-	if len(m.incidents) == 0 || m.selectedIdx < 0 || m.selectedIdx >= len(m.incidents) {
+	if !m.hasSelection() {
 		var empty strings.Builder
 		empty.WriteString(panelTitleStyle(m.focusedPane == paneDiagnosis).Render("DIAGNOSIS"))
 		empty.WriteString("\n\n")
+		if len(m.incidents) > 0 {
+			empty.WriteString("No match · Esc clears filters")
+			return panelStyleBorder(outerW, innerH, borderColor).Render(empty.String())
+		}
 		empty.WriteString(styleSecondary.Render("Waiting for an error, crash, or OOM event."))
 		empty.WriteString("\n\n")
 		empty.WriteString(styleDim.Render("01  assemble stacktrace & deduplicate spam"))
@@ -668,6 +694,12 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 		return renderWrappedBlock(raw, innerW, 120, styleSecondary)
 	}
 
+	if !inc.firstSeen.IsZero() {
+		b.WriteString(styleDim.Render(fmt.Sprintf("First %s · last %s · ×%d", inc.firstSeen.Format("15:04:05"), inc.Event.Timestamp.Format("15:04:05"), inc.Count)) + "\n")
+	}
+	if inc.peakMem > 0 {
+		b.WriteString(styleText.Render(inc.Event.Headline) + "\n")
+	}
 	switch inc.State {
 	case IncidentAnalyzing:
 		frame := spinnerFrames[m.spinnerIdx%len(spinnerFrames)]
@@ -676,7 +708,7 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 			elapsed = fmt.Sprintf(" (%.1fs)", time.Since(m.analyzingSince).Seconds())
 		}
 		b.WriteString("\n")
-		b.WriteString(styleAmberText.Render(frame+" ") + styleText.Render("investigating with read-only tools..."+elapsed))
+		b.WriteString(styleAmberText.Render(frame+" ") + styleText.Render("investigating · x to cancel "+elapsed))
 		b.WriteString("\n")
 		b.WriteString(styleDim.Render("read_file · search_code · git_diff · docker_logs"))
 		b.WriteString("\n\n")
@@ -721,12 +753,18 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 	}
 
 	// Quiet inline metadata line (tools + tokens).
+	if d.Quality != "" {
+		b.WriteString(styleAmberText.Render(d.Quality) + "\n")
+	}
+	if !d.GeneratedAt.IsZero() {
+		b.WriteString(styleDim.Render("Analysis "+d.GeneratedAt.Format("15:04:05")) + "\n")
+	}
 	if len(d.ToolsCalled) > 0 {
 		b.WriteString(styleDim.Render(strings.Join(d.ToolsCalled, " · ") + fmt.Sprintf("  —  %d tok", d.Usage.TotalTokens)))
 		b.WriteString("\n")
 	}
 
-	hasFollowUp := m.followUpOpen || len(inc.FollowUps) > 0 || m.followUpLoading
+	hasFollowUp := m.followUpOpen || len(inc.FollowUps) > 0 || inc.question
 	promptMaxLines := 4
 	if innerH <= 22 || hasFollowUp {
 		promptMaxLines = 3
@@ -746,6 +784,17 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 		upperBudget = 4
 	}
 
+	b.WriteString("\n")
+	heading := "ROOT CAUSE"
+	if strings.HasPrefix(d.Quality, "Possible") || d.RawFallback != "" {
+		heading = "POSSIBLE CAUSE"
+	}
+	b.WriteString(styleLabel.Render(heading))
+	b.WriteString("\n")
+	rootMax := 8
+	b.WriteString(renderWrappedBlock(d.RootCause, innerW, rootMax, styleText))
+	b.WriteString("\n")
+
 	if d.CodeSnippet != "" && upperBudget >= 14 {
 		b.WriteString("\n")
 		b.WriteString(styleLabel.Render("CODE"))
@@ -756,13 +805,6 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 		}
 		b.WriteString(renderCodeSnippet(d.CodeSnippet, d.AffectedLine, innerW, codeLines))
 	}
-
-	b.WriteString("\n")
-	b.WriteString(styleLabel.Render("ROOT CAUSE"))
-	b.WriteString("\n")
-	rootMax := 8
-	b.WriteString(renderWrappedBlock(d.RootCause, innerW, rootMax, styleText))
-	b.WriteString("\n")
 
 	if len(d.Evidence) > 0 {
 		b.WriteString("\n")
@@ -901,11 +943,11 @@ func renderHelpPanel(m *AppModel, outerW, innerW, innerH int, borderColor lipglo
 		{
 			title: "TRIAGE & FILTERING",
 			rows: [][2]string{
-				{"d / D", "resolve selected / clear all incidents"},
+				{"d / U / D", "remove / undo / clear all incidents"}, {"x", "cancel selected AI job"},
 				{"i / u", "ignore to .vigilignore / manage muted rules"},
 				{"s", "cycle service filter (all → svc)"},
 				{"/", "live text filter (Esc clears)"},
-				{"h", "scan last 5 minutes of logs"},
+				{"h", "scan 5m, up to 200 lines/service · may use AI"},
 			},
 		},
 		{
@@ -1187,7 +1229,7 @@ func renderFollowUpSection(m *AppModel, inc *Incident, innerW int) string {
 			}
 		}
 	}
-	if m.followUpLoading {
+	if inc.question {
 		b.WriteString(styleAmberText.Render("● thinking..."))
 		b.WriteString("\n")
 	}

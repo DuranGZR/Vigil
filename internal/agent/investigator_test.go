@@ -295,3 +295,25 @@ func TestFollowUpDoesNotDuplicateTrailingUserQuestion(t *testing.T) {
 		})
 	}
 }
+
+func TestIncompleteDiagnosisAndUsage(t *testing.T) {
+	partial := llm.Response{Message: llm.Message{Content: "plain text"}, Usage: llm.Usage{TotalTokens: 19}}
+	p := &llm.FakeProvider{Steps: []llm.ScriptedStep{{Response: partial}}}
+	inv := NewInvestigator(p, nil, Config{})
+	d, err := inv.Investigate(t.Context(), detect.ErrorEvent{})
+	if err != nil || d.Quality != "Partial diagnosis" {
+		t.Fatal(d, err)
+	}
+	p.Steps = []llm.ScriptedStep{{Response: llm.Response{Usage: partial.Usage, Message: llm.Message{ToolCalls: []llm.ToolCall{{Name: "missing"}}}}}, {Err: context.DeadlineExceeded}}
+	d, err = inv.Investigate(t.Context(), detect.ErrorEvent{})
+	if err == nil || d.Usage.TotalTokens != 19 {
+		t.Fatal("lost usage")
+	}
+	p.Steps = []llm.ScriptedStep{{}, {}}
+	if _, err = inv.Investigate(t.Context(), detect.ErrorEvent{}); err == nil {
+		t.Fatal("empty response succeeded")
+	}
+	if _, err = inv.Investigate(t.Context(), detect.ErrorEvent{RawBlock: strings.Repeat("a", 130<<10)}); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatal(err)
+	}
+}

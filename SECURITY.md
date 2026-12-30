@@ -25,6 +25,12 @@ vigil --read-only
 
 Under `--read-only`, `[R]` container restarts are blocked, `.vigil/history/` reports are never written, and `[i]` ignores stay in memory for the current session without modifying `.vigilignore`.
 
+## Provider and source scope
+
+The remote provider receives selected, scrubbed context. Read-only mode still permits those requests. Provider credentials are bound to the endpoint in their own configuration layer. Remote endpoints require HTTPS, local HTTP is limited to loopback, and the client declines HTTP redirects. When switching targets with c, source, Git access and report persistence stay off unless the user re-enables the displayed root with s. Docker tools remain available.
+
+Git changes are selected relative to the configured directory. Vigil validates changed paths before requesting patch content and omits host mount sources from the Docker inspection tool.
+
 ## Docker Engine Access
 
 To stream container logs, inspect state, and collect CPU/RAM metrics, `vigil` connects to your local Docker Engine through the official Docker SDK (`github.com/docker/docker/client`).

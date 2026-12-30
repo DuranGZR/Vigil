@@ -144,3 +144,15 @@ func TestRegistryTruncatesLargeOutput(t *testing.T) {
 		t.Fatalf("expected truncation marker")
 	}
 }
+
+func TestReplicaSelection(t *testing.T) {
+	cs := []docker.ContainerInfo{{ID: "ab1", Name: "api-1", ComposeService: "api"}, {ID: "ab2", Name: "api-2", ComposeService: "api"}}
+	for _, s := range []string{"ab", "api"} {
+		if _, err := matchContainer(cs, s); err == nil {
+			t.Fatal("ambiguous", s)
+		}
+	}
+	if c, err := matchContainer(cs, "api-2"); err != nil || c.ID != "ab2" {
+		t.Fatal(c, err)
+	}
+}

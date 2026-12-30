@@ -248,3 +248,10 @@ func TestNormalizeMountSourceWindows(t *testing.T) {
 		}
 	}
 }
+
+func TestOversizedMuxLineReportsError(t *testing.T) {
+	data := buildMuxFrame(2, strings.Repeat("x", maxScanLineBytes+1)+"\n")
+	if err := DemuxStream(t.Context(), bytes.NewReader(data), false, ContainerInfo{}, make(chan LogLine, 1)); err == nil {
+		t.Fatal("missing scanner error")
+	}
+}

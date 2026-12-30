@@ -147,7 +147,7 @@ func registerDockerTools(reg *Registry, reader docker.Reader, containers []docke
 		if len(info.Mounts) > 0 {
 			b.WriteString("Mounts:\n")
 			for _, m := range info.Mounts {
-				fmt.Fprintf(&b, "  - %s -> %s (ro=%t)\n", m.Source, m.Destination, m.ReadOnly)
+				fmt.Fprintf(&b, "  - %s -> %s (ro=%t)\n", "[host]", m.Destination, m.ReadOnly)
 			}
 		}
 		return b.String(), nil
@@ -160,12 +160,20 @@ func matchContainer(containers []docker.ContainerInfo, query string) (docker.Con
 		return docker.ContainerInfo{}, fmt.Errorf("container name must not be empty")
 	}
 
+	var matches []docker.ContainerInfo
 	for _, c := range containers {
-		if strings.ToLower(c.Name) == q ||
-			strings.ToLower(c.ComposeService) == q ||
-			strings.HasPrefix(strings.ToLower(c.ID), q) {
+		if strings.EqualFold(c.Name, q) || strings.EqualFold(c.ID, q) {
 			return c, nil
 		}
+		if strings.EqualFold(c.ComposeService, q) || strings.HasPrefix(strings.ToLower(c.ID), q) {
+			matches = append(matches, c)
+		}
+	}
+	if len(matches) == 1 {
+		return matches[0], nil
+	}
+	if len(matches) > 1 {
+		return docker.ContainerInfo{}, fmt.Errorf("multiple containers match; specify a unique ID")
 	}
 	return docker.ContainerInfo{}, fmt.Errorf("container %q is not part of the attached target", query)
 }

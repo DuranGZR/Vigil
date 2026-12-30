@@ -230,3 +230,16 @@ func TestOpenAICompatExtractsCleanGeminiAndOpenAIErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestRedirectDoesNotForwardPayload(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) { t.Error("unexpected redirected request") }))
+	defer target.Close()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
+	defer server.Close()
+	c := NewOpenAICompatClient(server.URL, config.NewSecret("unit-test"), server.Client())
+	if _, err := c.Complete(t.Context(), Request{Model: "test"}); err == nil {
+		t.Fatal("redirect accepted")
+	}
+}

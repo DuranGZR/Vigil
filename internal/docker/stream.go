@@ -66,16 +66,17 @@ func DemuxStream(ctx context.Context, r io.Reader, isTTY bool, c ContainerInfo, 
 	outR, outW := io.Pipe()
 	errR, errW := io.Pipe()
 
+	var stdoutErr, stderrErr error
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		_ = scanStream(ctx, outR, c, "stdout", out)
+		stdoutErr = scanStream(ctx, outR, c, "stdout", out)
 		_ = outR.Close()
 	}()
 	go func() {
 		defer wg.Done()
-		_ = scanStream(ctx, errR, c, "stderr", out)
+		stderrErr = scanStream(ctx, errR, c, "stderr", out)
 		_ = errR.Close()
 	}()
 
@@ -84,6 +85,12 @@ func DemuxStream(ctx context.Context, r io.Reader, isTTY bool, c ContainerInfo, 
 	_ = errW.Close()
 	wg.Wait()
 
+	if stdoutErr != nil {
+		return stdoutErr
+	}
+	if stderrErr != nil {
+		return stderrErr
+	}
 	if copyErr != nil && copyErr != io.EOF {
 		return copyErr
 	}

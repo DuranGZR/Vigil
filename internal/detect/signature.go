@@ -9,14 +9,15 @@ import (
 )
 
 var (
-	ansiEscapeRe = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
-	tsRe         = regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,:]\d+)?(?:\s*(?:Z|[+-]\d{2}:?\d{2}))?\b`)
-	reqIDRe      = regexp.MustCompile(`(?i)\b(req|req_id|request_id|trace_id|span_id|correlation_id)=[^\s,;]+`)
-	uuidRe       = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
-	hexRe        = regexp.MustCompile(`(?i)\b0x[0-9a-f]+\b|\b[0-9a-f]{12,}\b`)
-	ipv4Re       = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
-	numRe        = regexp.MustCompile(`\b\d+\b`)
-	wsRe         = regexp.MustCompile(`\s+`)
+	ansiEscapeRe  = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
+	tsRe          = regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,:]\d+)?(?:\s*(?:Z|[+-]\d{2}:?\d{2}))?\b`)
+	reqIDRe       = regexp.MustCompile(`(?i)\b(req|req_id|request_id|trace_id|span_id|correlation_id)=[^\s,;]+`)
+	uuidRe        = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
+	hexRe         = regexp.MustCompile(`(?i)\b0x[0-9a-f]+\b|\b[0-9a-f]{12,}\b`)
+	ipv4Re        = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
+	httpContextRe = regexp.MustCompile(`(?i)\b(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|HTTP|status(?:_code)?)\b`)
+	numRe         = regexp.MustCompile(`\b\d+\b`)
+	wsRe          = regexp.MustCompile(`\s+`)
 
 	// Stacktrace source frame extractors ordered from most specific to generic.
 	pyFrameRe     = regexp.MustCompile(`File "([^"]+\.py)", line (\d+)`)
@@ -46,14 +47,23 @@ func Normalize(msg string) string {
 	s = uuidRe.ReplaceAllString(s, "<UUID>")
 	s = hexRe.ReplaceAllString(s, "<HEX>")
 	s = ipv4Re.ReplaceAllString(s, "<IP>")
-	s = numRe.ReplaceAllString(s, "<NUM>")
+	preserveStatus := httpContextRe.MatchString(s)
+	s = numRe.ReplaceAllStringFunc(s, func(n string) string {
+		if preserveStatus && len(n) == 3 && n[0] == '5' {
+			return n
+		}
+		return "<NUM>"
+	})
 	s = wsRe.ReplaceAllString(s, " ")
 	return strings.TrimSpace(s)
 }
 
 // Signature returns a stable 16-hex-char SHA-256 fingerprint for an error headline in a service.
 func Signature(service, headline string) string {
-	norm := strings.ToLower(strings.TrimSpace(service)) + "\n" + Normalize(headline)
+	return normalizedSignature(service, Normalize(headline))
+}
+func normalizedSignature(service, normalized string) string {
+	norm := strings.ToLower(strings.TrimSpace(service)) + "\n" + normalized
 	sum := sha256.Sum256([]byte(norm))
 	return hex.EncodeToString(sum[:8])
 }

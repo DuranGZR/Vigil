@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>vigil — Live Docker Log Watchdog &amp; Read-Only AI Detective</title>
-  <meta name="description" content="Zero-token live Docker log watchdog and read-only AI root-cause detective. Press [y] to copy a ready-to-paste AI Fix Prompt." />
+  <title>vigil — Docker log monitoring and AI root cause analysis</title>
+  <meta name="description" content="Monitor Docker logs without spending tokens. Group errors, inspect code with read-only AI tools and copy a fix prompt into your editor." />
   <meta name="theme-color" content="#09090b" />
   <link rel="canonical" href="https://durangzr.github.io/Vigil/" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
@@ -14,19 +14,19 @@
   <meta property="og:url" content="https://durangzr.github.io/Vigil/" />
   <meta property="og:site_name" content="vigil" />
   <meta property="og:title" content="vigil — Stop reading Docker logs. See the root cause." />
-  <meta property="og:description" content="Zero-token live Docker log watchdog and read-only AI root-cause detective. Press [y] to copy a redacted Markdown Fix Prompt." />
-  <meta property="og:image" content="https://durangzr.github.io/Vigil/og-card.png" />
+  <meta property="og:description" content="Monitor Docker logs without spending tokens. Group errors, inspect code with read-only AI tools and copy a fix prompt into your editor." />
+  <meta property="og:image" content="https://durangzr.github.io/Vigil/og-card.png?v=1.3.0" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="vigil — Zero-token live Docker log watchdog and read-only AI detective cockpit preview" />
+  <meta property="og:image:alt" content="vigil — v1.3.0 diagnosis of a failed checkout" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="vigil — Stop reading Docker logs. See the root cause." />
-  <meta name="twitter:description" content="Zero-token live Docker log watchdog and read-only AI root-cause detective. Press [y] to copy a redacted Markdown Fix Prompt." />
-  <meta name="twitter:image" content="https://durangzr.github.io/Vigil/og-card.png" />
+  <meta name="twitter:description" content="Monitor Docker logs without spending tokens. Group errors, inspect code with read-only AI tools and copy a fix prompt into your editor." />
+  <meta name="twitter:image" content="https://durangzr.github.io/Vigil/og-card.png?v=1.3.0" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=1.2.2" />
+  <link rel="stylesheet" href="styles.css?v=1.3.0" />
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
@@ -38,14 +38,14 @@
     <div class="topbar-inner">
       <a class="brand" href="#top" aria-label="vigil home">
         <span class="brand-word">vigil</span>
-        <span class="brand-ver">v1.2.0</span>
+        <span class="brand-ver">v1.3.0</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary">
         <a href="#story" data-section="story"><span class="idx">[01]</span><span data-i18n="nav.story">story</span></a>
         <a href="#demo" data-section="demo"><span class="idx">[02]</span><span data-i18n="nav.demo">demo</span></a>
         <a href="#architecture" data-section="architecture"><span class="idx">[03]</span><span data-i18n="nav.arch">architecture</span></a>
-        <a href="#keys" data-section="keys"><span class="idx">[04]</span><span data-i18n="nav.keys">keys</span></a>
+        <a href="#keys" data-section="keys"><span class="idx">[04]</span><span data-i18n="nav.keys">quickstart</span></a>
       </nav>
 
       <div class="nav-right">
@@ -65,7 +65,7 @@
     <a href="#story" data-section="story"><span class="idx">[01]</span><span data-i18n="nav.story">story</span></a>
     <a href="#demo" data-section="demo"><span class="idx">[02]</span><span data-i18n="nav.demo">demo</span></a>
     <a href="#architecture" data-section="architecture"><span class="idx">[03]</span><span data-i18n="nav.archShort">arch</span></a>
-    <a href="#keys" data-section="keys"><span class="idx">[04]</span><span data-i18n="nav.keys">keys</span></a>
+    <a href="#keys" data-section="keys"><span class="idx">[04]</span><span data-i18n="nav.keys">quickstart</span></a>
   </nav>
 
   <main class="page-shell" id="top">
@@ -80,9 +80,7 @@
           <span class="hero-line-wrap"><span class="hero-line d2"><em data-i18n="hero.title2">See the root cause.</em></span></span>
         </h1>
 
-        <p class="hero-sub" data-i18n="hero.sub">
-          Zero-token Docker log watchdog. Press [y] to copy a root-cause Fix Prompt.
-        </p>
+        <p class="hero-sub" data-i18n="hero.sub">Vigil groups repeated Docker errors, checks your code and prepares a fix prompt for your coding agent. Watching logs costs zero tokens. AI analysis uses your provider.</p>
 
         <div class="install-block">
           <div class="install-tabs" role="tablist" aria-label="Install method">
@@ -100,27 +98,28 @@
         </div>
 
         <div class="hero-actions">
-          <a href="#story" class="btn-primary">
-            <span data-i18n="hero.ctaPrimary">Scroll the Story</span>
+          <a href="#keys" class="btn-primary">
+            <span data-i18n="hero.ctaPrimary">Get started</span>
             <span aria-hidden="true">↓</span>
           </a>
           <a href="#demo" class="btn-secondary">
-            <span data-i18n="hero.ctaSecondary">Watch 30s Walkthrough</span>
+            <span data-i18n="hero.ctaSecondary">Watch demo · 32s</span>
             <span aria-hidden="true">→</span>
           </a>
+          <a class="hero-github" href="https://github.com/DuranGZR/Vigil" data-i18n="hero.github">View on GitHub ↗</a>
         </div>
       </div>
 
-      <!-- Interactive 3-pane Obsidian Minimal v1.2.0 TUI Cockpit -->
+      <!-- Interactive 3-pane Obsidian Minimal v1.3.0 TUI Cockpit -->
       <div class="cockpit-wrap reveal in">
-        <div class="cockpit-frame" id="heroCockpit">
+        <div class="cockpit-frame" id="heroCockpit" tabindex="0" role="group" aria-label="Vigil demo">
           <div class="tui-header">
             <div class="tui-header-left">
               <strong class="tui-brand">◈ vigil</strong>
               <span class="tui-slash">/</span>
               <span>shop-api</span>
               <span class="tui-status" id="tuiStatus"><span class="dot-emerald"></span><span data-i18n="tui.watching">watching</span></span>
-              <span class="tui-flash" id="tuiFlash"></span>
+              <span class="tui-flash" id="tuiFlash" role="status"></span>
             </div>
             <div class="tui-header-right">
               <span>3/3 up</span>
@@ -202,7 +201,7 @@
       <div class="section-header reveal">
         <div class="eyebrow"><span class="num">[01]</span><span data-i18n="story.eyebrow">scroll narrative</span></div>
         <div>
-          <h2 class="section-title" data-i18n-html="story.title">Four quiet steps from crash to <em>fix prompt.</em></h2>
+          <h2 class="section-title" data-i18n-html="story.title">From a Docker error to a <em>fix prompt.</em></h2>
         </div>
       </div>
 
@@ -219,26 +218,26 @@
 
           <article class="chapter active" data-step="0">
             <div class="chapter-index" data-i18n="ch1.idx">01 / 04 — WATCH</div>
-            <h3 data-i18n-html="ch1.title">Silence costs <em>zero tokens.</em></h3>
-            <p data-i18n="ch1.body">No LLM call runs until a real error hits your logs.</p>
+            <h3 data-i18n-html="ch1.title">Watch logs with <em>zero tokens.</em></h3>
+            <p data-i18n="ch1.body">Vigil detects errors locally. Automatic analysis can call your model when an error appears.</p>
           </article>
 
           <article class="chapter" data-step="1">
             <div class="chapter-index" data-i18n="ch2.idx">02 / 04 — DETECT &amp; DEDUP</div>
-            <h3 data-i18n-html="ch2.title">Noise collapses into <em>signal.</em></h3>
-            <p data-i18n="ch2.body">Repeated crashes fold into ×N rows with sparkline storm guards.</p>
+            <h3 data-i18n-html="ch2.title">Four errors, <em>one incident.</em></h3>
+            <p data-i18n="ch2.body">A repeat counter and cooldown keep the same stack trace from triggering analysis on every retry.</p>
           </article>
 
           <article class="chapter" data-step="2">
             <div class="chapter-index" data-i18n="ch3.idx">03 / 04 — INVESTIGATE</div>
-            <h3 data-i18n-html="ch3.title">A detective that <em>cannot break code.</em></h3>
-            <p data-i18n="ch3.body">5 read-only tools inspect code, git diff, sibling logs, and container state.</p>
+            <h3 data-i18n-html="ch3.title">Inspect the evidence <em>without editing files.</em></h3>
+            <p data-i18n="ch3.body">Five read-only tools inspect source files, Git changes, service logs and container state.</p>
           </article>
 
           <article class="chapter" data-step="3">
             <div class="chapter-index" data-i18n="ch4.idx">04 / 04 — EXPORT</div>
-            <h3 data-i18n-html="ch4.title">One key straight into your <em>coding agent.</em></h3>
-            <p data-i18n="ch4.body">[y] copies a redacted Markdown Fix Prompt for any coding agent.</p>
+            <h3 data-i18n-html="ch4.title">Take the diagnosis <em>to your editor.</em></h3>
+            <p data-i18n="ch4.body">Preview with [p], copy with [y], then paste into Cursor, Claude Code or Codex. Review the proposed changes before applying them.</p>
           </article>
         </div>
 
@@ -288,8 +287,8 @@
 
               <!-- Scene 2 -->
               <div class="stage-scene" data-scene="2">
-                <div class="tool-step"><span class="tname">1. read_file</span><span class="targ">src/orders.ts:39-45</span><span class="tres">REDACTED</span></div>
-                <div class="tool-step"><span class="tname">2. git_diff</span><span class="targ">src/routes/checkout.ts</span><span class="tres">2 hunks</span></div>
+                <div class="tool-step"><span class="tname">1. read_file</span><span class="targ">src/orders.ts:39-44</span><span class="tres">REDACTED</span></div>
+                <div class="tool-step"><span class="tname">2. git_diff</span><span class="targ">src/orders.ts</span><span class="tres">2 hunks</span></div>
                 <div class="tool-step"><span class="tname">3. docker_logs</span><span class="targ">postgres · last 30 lines</span><span class="tres">clean</span></div>
                 <div class="tool-step"><span class="tname">4. docker_inspect</span><span class="targ">cpu 18.3% · mem 62%</span><span class="tres">ok</span></div>
                 <div class="tool-step"><span class="tname">5. search_code</span><span class="targ">calculateTotal(</span><span class="tres">3 hits</span></div>
@@ -301,8 +300,8 @@
                   <div class="hdr"><span># Fix Docker Runtime Error (vigil)</span><span>✓ COPIED [y]</span></div>
                   <div>- **Service:** `api` · **Severity:** `ERROR` · **Count:** ×4</div>
                   <div>- **Location:** `src/orders.ts:42`</div>
-                  <div>- **Root Cause:** Missing guard after refactor removed `?.`</div>
-                  <div style="color:#fb7185;margin-top:6px;">&gt;&gt;&gt; 42 | const total = sub + ship - cart.promo.discount</div>
+                  <div>- **Root Cause:** Line 42 assumes every cart has a promotion.</div>
+                  <div style="color:#fb7185;margin-top:6px;">&gt;&gt;&gt; 42 | const due = subtotal + shipping - cart.promo.discount</div>
                   <div style="color:#a1a1aa;margin-top:6px;">- **Verify:** `npm test -- orders.spec.ts`</div>
                 </div>
                 <div class="scene-stat-row">
@@ -325,13 +324,13 @@
       <div class="section-header reveal">
         <div class="eyebrow"><span class="num">[02]</span><span data-i18n="demo.eyebrow">in action</span></div>
         <div>
-          <h2 class="section-title" data-i18n-html="demo.title">Drag the split. <em>Watch the loop.</em></h2>
+          <h2 class="section-title" data-i18n-html="demo.title">See why <em>checkout failed.</em></h2>
         </div>
       </div>
 
       <div class="demo-stage-box reveal">
         <div class="demo-tabs" role="tablist" aria-label="Demo view">
-          <button type="button" role="tab" aria-selected="true" class="active" data-demo-tab="flow" data-i18n="demo.tabFlow">Live Video</button>
+          <button type="button" role="tab" aria-selected="true" class="active" data-demo-tab="flow" data-i18n="demo.tabFlow">Demo Video</button>
           <button type="button" role="tab" aria-selected="false" data-demo-tab="compare" data-i18n="demo.tabCompare">Before / After</button>
         </div>
 
@@ -339,11 +338,11 @@
         <div class="demo-panel active" id="demoPanelFlow">
           <div class="player-frame">
             <div class="player-head">
-              <span data-i18n="player.title">WALKTHROUGH · REAL VIGIL TUI VIDEO</span>
-              <span id="playerClock">00:00 / 00:31</span>
+              <span data-i18n="player.title">VIGIL TUI · SAMPLE DATA</span>
+              <span id="playerClock">00:00 / 00:32</span>
             </div>
             <div class="player-video-wrap" id="videoWrap">
-              <video id="demoVideo" class="demo-video" src="assets/demo.mp4?v=1.2.1" poster="assets/demo-poster.png?v=1.2.1" muted playsinline loop preload="metadata"></video>
+              <video id="demoVideo" class="demo-video" src="assets/demo.mp4?v=1.3.0" poster="assets/demo-poster.png?v=1.3.0" muted playsinline loop preload="metadata"></video>
               <button type="button" class="video-overlay-play" id="videoOverlayPlay" aria-label="Play walkthrough video">▶</button>
             </div>
             <div class="player-caption-bar">
@@ -354,15 +353,15 @@
               <button type="button" class="play-btn" id="playerToggle" aria-label="Play or pause walkthrough">▶</button>
               <div class="scrubber">
                 <div class="scrubber-track"><div class="scrubber-fill" id="playerFill"></div></div>
-                <input type="range" min="0" max="31.83" step="0.05" value="0" id="playerScrub" aria-label="Walkthrough timeline" />
+                <input type="range" min="0" max="32" step="0.05" value="0" id="playerScrub" aria-label="Walkthrough timeline" />
               </div>
               <div class="chapter-jumps">
                 <button type="button" data-jump="0" class="active" data-i18n="jump.launch">0:00 Launch</button>
-                <button type="button" data-jump="3.87" data-i18n="jump.picker">0:04 Picker</button>
-                <button type="button" data-jump="8.27" data-i18n="jump.watch">0:08 Watch</button>
-                <button type="button" data-jump="12.17" data-i18n="jump.crash">0:12 Crash</button>
-                <button type="button" data-jump="16.57" data-i18n="jump.fix">0:17 Root Cause</button>
-                <button type="button" data-jump="20.87" data-i18n="jump.prompt">0:21 [p] &amp; [y]</button>
+                <button type="button" data-jump="3" data-i18n="jump.picker">0:03 Picker</button>
+                <button type="button" data-jump="7" data-i18n="jump.watch">0:07 Watch</button>
+                <button type="button" data-jump="11" data-i18n="jump.crash">0:11 Crash</button>
+                <button type="button" data-jump="15" data-i18n="jump.fix">0:15 Root Cause</button>
+                <button type="button" data-jump="21" data-i18n="jump.prompt">0:21 [p] &amp; [y]</button>
               </div>
               <button type="button" class="play-btn" id="playerFullscreen" aria-label="Fullscreen video" title="Fullscreen">⛶</button>
             </div>
@@ -399,14 +398,14 @@
                   <div class="ba-after-col">
                     <div class="ba-after-title" data-i18n="demo.afterDiag">● DIAGNOSED · 3 READ-ONLY TOOLS · 685 TOKENS</div>
                     <div class="ba-after-root">calculateTotal() crashes when cart.promo is undefined on /checkout.</div>
-                    <div style="color:#10b981;margin-bottom:6px;">✓ git_diff pinpointed removed optional chaining in checkout.ts:19</div>
-                    <div style="color:#a1a1aa;" data-i18n="demo.afterHint">→ Press [y] to paste the full Markdown prompt into Cursor / Claude Code / Codex</div>
+                    <div style="color:#10b981;margin-bottom:6px;">✓ git_diff shows the missing no-promo fallback in orders.ts</div>
+                    <div style="color:#a1a1aa;" data-i18n="demo.afterHint">→ Press [y] to copy the prompt, then paste it into your editor</div>
                   </div>
                   <div class="ba-after-col">
                     <div class="diag-code">
                       <div class="cl"><span class="gutter">41</span><span>const shipping = subtotal &gt; 500 ? 0 : 39</span></div>
-                      <div class="cl hit"><span class="gutter">&gt;&gt;&gt;</span><span>const finalTotal = subtotal + shipping - cart.promo.discount</span></div>
-                      <div class="cl"><span class="gutter">43</span><span>return Math.max(0, finalTotal)</span></div>
+                      <div class="cl hit"><span class="gutter">&gt;&gt;&gt;</span><span>const due = subtotal + shipping - cart.promo.discount</span></div>
+                      <div class="cl"><span class="gutter">43</span><span>return Math.max(0, due)</span></div>
                     </div>
                     <div class="ba-after-verify">verify: npm test -- orders.spec.ts</div>
                   </div>
@@ -429,7 +428,7 @@
       <div class="section-header reveal">
         <div class="eyebrow"><span class="num">[03]</span><span data-i18n="arch.eyebrow">blueprint</span></div>
         <div>
-          <h2 class="section-title" data-i18n-html="arch.title">Engineered for <em>daily production work.</em></h2>
+          <h2 class="section-title" data-i18n-html="arch.title">How Vigil handles <em>your data.</em></h2>
         </div>
       </div>
 
@@ -479,7 +478,7 @@
         <div class="bp-cell reveal">
           <div class="bp-cell-top">
             <div class="bp-idx" data-i18n="bp4.idx">04 · PROVIDERS</div>
-            <h4 data-i18n="bp4.title">Bring Any LLM</h4>
+            <h4 data-i18n="bp4.title">Choose your provider</h4>
             <p data-i18n="bp4.body">Gemini AI Studio, offline Ollama, OpenAI, OpenRouter.</p>
           </div>
           <div class="bp-artifact">
@@ -489,6 +488,7 @@
               <button type="button" role="tab" aria-selected="false" data-prov="openai">OpenAI</button>
               <button type="button" role="tab" aria-selected="false" data-prov="openrouter">OpenRouter</button>
             </div>
+            <div id="provNote"></div>
             <div id="provSnippet" style="white-space:pre-wrap;font-size:10.5px;">VIGIL_MODEL=gemini-flash-lite-latest
 GEMINI_API_KEY=AIza...</div>
           </div>
@@ -523,6 +523,14 @@ GEMINI_API_KEY=AIza...</div>
           </div>
         </div>
       </div>
+      <article class="privacy" id="privacy">
+        <h3 data-i18n="privacy.title">What leaves your machine?</h3>
+        <div>
+          <p data-i18n="privacy.data">Analysis can send logs, source excerpts, Git changes and container details to the selected provider. Masking can miss secrets. Limit access with --src and review prompts before sharing. Choose local Ollama to keep inference on your machine.</p>
+          <p data-i18n="privacy.control">AI tools cannot edit code or restart containers. Restart requires your confirmation. Use --read-only to disable restarts, history writes and changes to .vigilignore. Cloud analysis can still run.</p>
+          <a href="https://github.com/DuranGZR/Vigil/blob/v1.3.0/SECURITY.md" data-i18n="privacy.link">Read the security policy ↗</a>
+        </div>
+      </article>
     </section>
 
     <!-- ==================== 04 QUICKSTART & KEYBOARD ==================== -->
@@ -533,7 +541,7 @@ GEMINI_API_KEY=AIza...</div>
       <div class="section-header reveal">
         <div class="eyebrow"><span class="num">[04]</span><span data-i18n="keys.eyebrow">quickstart &amp; controls</span></div>
         <div>
-          <h2 class="section-title" data-i18n-html="keys.title">Three commands in. <em>Everything on one key.</em></h2>
+          <h2 class="section-title" data-i18n-html="keys.title">Start watching in <em>three commands.</em></h2>
         </div>
       </div>
 
@@ -543,33 +551,35 @@ GEMINI_API_KEY=AIza...</div>
             <span class="snum" data-i18n="qs1.num">STEP 01</span>
             <button type="button" class="copy-btn qs-copy" data-copy-target="qsCode1"><span data-i18n="hero.copy">copy</span></button>
           </div>
-          <h4 data-i18n="qs1.title">Install Binary</h4>
+          <h4 data-i18n="qs1.title">Install Vigil</h4>
           <div class="qs-code" id="qsCode1">go install github.com/DuranGZR/Vigil/cmd/vigil@latest</div>
-          <div class="qs-note" data-i18n-html="qs1.note">No Go installed? Grab the prebuilt archive on <a href="https://github.com/DuranGZR/Vigil/releases/latest" target="_blank" rel="noopener">GitHub Releases</a>.</div>
+          <div class="qs-note" data-i18n-html="qs1.note">Requires Go 1.26+ or the <a href="https://github.com/DuranGZR/Vigil/releases/tag/v1.3.0">Windows x64 download</a>.</div>
         </div>
         <div class="qs-step">
           <div class="qs-head">
             <span class="snum" data-i18n="qs2.num">STEP 02</span>
             <button type="button" class="copy-btn qs-copy" data-copy-target="qsCode2"><span data-i18n="hero.copy">copy</span></button>
           </div>
-          <h4 data-i18n="qs2.title">Set Key Once Globally</h4>
-          <div class="qs-code" id="qsCode2"># %APPDATA%\vigil\.env or ~/.vigil/.env
-GEMINI_API_KEY=AIza...
-VIGIL_MODEL=gemini-flash-lite-latest</div>
-          <div class="qs-note" data-i18n-html="qs2.note">Run <code>vigil init</code> for guided setup · free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> or Ollama.</div>
+          <h4 data-i18n="qs2.title">Choose a model</h4>
+          <div class="qs-code" id="qsCode2">vigil init</div>
+          <div class="qs-note" data-i18n-html="qs2.note">Use your provider key or local Ollama. Skip setup for log monitoring without AI.</div>
         </div>
         <div class="qs-step">
           <div class="qs-head">
             <span class="snum" data-i18n="qs3.num">STEP 03</span>
             <button type="button" class="copy-btn qs-copy" data-copy-target="qsCode3"><span data-i18n="hero.copy">copy</span></button>
           </div>
-          <h4 data-i18n="qs3.title">Attach &amp; Watch</h4>
-          <div class="qs-code" id="qsCode3">cd my-docker-project
-vigil</div>
-          <div class="qs-note" data-i18n="qs3.note">Uses current folder for code &amp; git_diff · or pass --src &lt;path&gt; from anywhere.</div>
+          <h4 data-i18n="qs3.title">Watch a project</h4>
+          <div class="qs-code" id="qsCode3">vigil</div>
+          <div class="qs-note" data-i18n="qs3.note">Run in your project folder with Docker running. Choose a container or Compose project and press Enter.</div>
         </div>
       </div>
 
+      <div class="guide-links">
+        <a href="https://github.com/DuranGZR/Vigil/tree/v1.3.0/examples/shop-api" data-i18n="links.shop">Try the Docker example ↗</a>
+        <a href="https://github.com/DuranGZR/Vigil/blob/v1.3.0/README.md#troubleshooting" data-i18n="links.help">Troubleshooting ↗</a>
+        <a href="https://github.com/DuranGZR/Vigil/releases/tag/v1.3.0" data-i18n="links.release">Release notes · v1.3.0 ↗</a>
+      </div>
       <div class="kb-wrap reveal">
         <div>
           <div class="kb-grid" id="kbGrid"></div>
@@ -581,7 +591,7 @@ vigil</div>
           <div>
             <div class="kb-detail-top">
               <span class="big-k" id="kbKey">y</span>
-              <h4 id="kbTitle">Copy Full AI Fix Prompt</h4>
+              <h4 id="kbTitle" aria-live="polite">Copy Full AI Fix Prompt</h4>
             </div>
             <p id="kbDesc" style="margin-top:12px;">Copies a redacted Markdown bundle with root cause, highlighted code snippet, git diff hint, context logs, and verification command.</p>
           </div>
@@ -594,7 +604,7 @@ vigil</div>
   <footer class="footer">
     <div class="footer-left">
       <strong>vigil</strong>
-      <span>v1.2.0</span>
+      <span>v1.3.0</span>
       <span>MIT License</span>
       <span>·</span>
       <a href="https://durangezer.com" target="_blank" rel="noopener">durangezer.com</a>
@@ -608,6 +618,6 @@ vigil</div>
     </div>
   </footer>
 
-  <script src="app.js?v=1.2.2"></script>
+  <script src="app.js?v=1.3.0"></script>
 </body>
 </html>

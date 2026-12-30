@@ -7,6 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/charmbracelet/x/term"
+
+	"github.com/DuranGZR/Vigil/internal/config"
 )
 
 type initProvider struct {
@@ -95,7 +99,15 @@ func runInitWizard(in io.Reader, out io.Writer, envPath string) error {
 	var apiKey string
 	if !prov.keyless {
 		_, _ = fmt.Fprintf(out, "%s: ", prov.keyEnv)
-		keyRaw, err := readLine(r)
+		var keyRaw string
+		if f, ok := in.(*os.File); ok && term.IsTerminal(f.Fd()) {
+			var raw []byte
+			raw, err = term.ReadPassword(f.Fd())
+			fmt.Fprintln(out)
+			keyRaw = string(raw)
+		} else {
+			keyRaw, err = readLine(r)
+		}
 		if err != nil {
 			return err
 		}
@@ -107,6 +119,21 @@ func runInitWizard(in io.Reader, out io.Writer, envPath string) error {
 	}
 
 	var b strings.Builder
+	old, err := os.ReadFile(envPath)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	for _, line := range strings.SplitAfter(string(old), "\n") {
+		key, _, _ := strings.Cut(line, "=")
+		switch strings.TrimSpace(key) {
+		case "VIGIL_MODEL", "VIGIL_BASE_URL", "VIGIL_API_KEY", "GEMINI_API_KEY":
+			continue
+		}
+		b.WriteString(line)
+	}
+	if b.Len() > 0 && !strings.HasSuffix(b.String(), "\n") {
+		b.WriteByte('\n')
+	}
 	if prov.keyEnv != "" && apiKey != "" {
 		fmt.Fprintf(&b, "%s=%s\n", prov.keyEnv, apiKey)
 	}
@@ -118,7 +145,7 @@ func runInitWizard(in io.Reader, out io.Writer, envPath string) error {
 	if err := os.MkdirAll(filepath.Dir(envPath), 0o755); err != nil {
 		return fmt.Errorf("create config directory: %w", err)
 	}
-	if err := os.WriteFile(envPath, []byte(b.String()), 0o600); err != nil {
+	if err := config.WritePrivate(envPath, []byte(b.String())); err != nil {
 		return fmt.Errorf("write %s: %w", envPath, err)
 	}
 

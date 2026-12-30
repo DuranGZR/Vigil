@@ -35,7 +35,7 @@ func renderFooterBar(width int, items [][2]string) string {
 var pickerFooterItems = [][2]string{
 	{"↑/↓", "select"},
 	{"enter", "watch"},
-	{"r", "refresh"},
+	{"/", "find"}, {"s", "source"}, {"r", "refresh"},
 	{"q", "quit"},
 }
 
@@ -45,7 +45,7 @@ var cockpitFooterItems = [][2]string{
 	{"tab", "pane"},
 	{"z", "zoom"},
 	{"y/Y", "prompt"},
-	{"d", "resolve"},
+	{"d/U", "remove/undo"}, {"x", "cancel AI"},
 	{"u", "muted"},
 	{"s", "svc"},
 	{"l", "logs"},
