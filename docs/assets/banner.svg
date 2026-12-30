@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="vigil — Stop reading Docker logs. See the root cause.">
+  <defs>
+    <radialGradient id="topGlow" cx="50%" cy="0%" r="72%">
+      <stop offset="0%" stop-color="#27272A" stop-opacity="0.45" />
+      <stop offset="70%" stop-color="#09090B" stop-opacity="0" />
+    </radialGradient>
+    <pattern id="ticksLeft" width="16" height="12" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="7" y2="0" stroke="#3F3F46" stroke-width="1" stroke-opacity="0.6" />
+    </pattern>
+    <pattern id="ticksRight" width="16" height="12" patternUnits="userSpaceOnUse">
+      <line x1="9" y1="0" x2="16" y2="0" stroke="#3F3F46" stroke-width="1" stroke-opacity="0.6" />
+    </pattern>
+    <pattern id="gridLines" width="300" height="300" patternUnits="userSpaceOnUse">
+      <line x1="300" y1="0" x2="300" y2="300" stroke="#18181B" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <!-- Obsidian Canvas -->
+  <rect width="1200" height="300" fill="#09090B" />
+  <rect width="1200" height="300" fill="url(#gridLines)" />
+  <rect width="1200" height="300" fill="url(#topGlow)" />
+
+  <!-- Outer Blueprint Frame -->
+  <rect x="28" y="20" width="1144" height="260" fill="none" stroke="#1F1F24" stroke-width="1" />
+
+  <!-- Subtle Edge Ruler Ticks -->
+  <rect x="29" y="21" width="16" height="258" fill="url(#ticksLeft)" />
+  <rect x="1155" y="21" width="16" height="258" fill="url(#ticksRight)" />
+
+  <!-- Hairline Footer Bar inside Frame -->
+  <line x1="28" y1="234" x2="1172" y2="234" stroke="#1F1F24" stroke-width="1" />
+
+  <!-- Corner + Crosshairs -->
+  <g stroke="#52525B" stroke-width="1">
+    <!-- TL -->
+    <line x1="28" y1="14" x2="28" y2="26" />
+    <line x1="22" y1="20" x2="34" y2="20" />
+    <!-- TR -->
+    <line x1="1172" y1="14" x2="1172" y2="26" />
+    <line x1="1166" y1="20" x2="1178" y2="20" />
+    <!-- BL -->
+    <line x1="28" y1="274" x2="28" y2="286" />
+    <line x1="22" y1="280" x2="34" y2="280" />
+    <!-- BR -->
+    <line x1="1172" y1="274" x2="1172" y2="286" />
+    <line x1="1166" y1="280" x2="1178" y2="280" />
+  </g>
+
+  <!-- Subtle Accent Bar at Bottom Left (Crimson -> Emerald split) -->
+  <rect x="28" y="279" width="180" height="2" fill="#E11D48" opacity="0.85" />
+  <rect x="208" y="279" width="220" height="2" fill="#10B981" opacity="0.8" />
+
+  <!-- Pure Typographic Wordmark (NO dot or icon to the left) -->
+  <text x="600" y="106" text-anchor="middle" fill="#FAFAFA" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="68" font-weight="700" letter-spacing="-2.5">vigil</text>
+
+  <!-- Editorial Headline -->
+  <text x="600" y="158" text-anchor="middle" fill="#E4E4E7" font-family="Georgia, 'Instrument Serif', 'Times New Roman', serif" font-size="30" letter-spacing="-0.4">
+    Stop reading Docker logs. <tspan font-style="italic" fill="#A1A1AA">See the root cause.</tspan>
+  </text>
+
+  <!-- Minimal Sparkline Motif -->
+  <g transform="translate(556, 182)">
+    <rect x="0"  y="14" width="4" height="2"  fill="#3F3F46" />
+    <rect x="8"  y="14" width="4" height="2"  fill="#3F3F46" />
+    <rect x="16" y="12" width="4" height="4"  fill="#52525B" />
+    <rect x="24" y="14" width="4" height="2"  fill="#3F3F46" />
+    <rect x="32" y="10" width="4" height="6"  fill="#71717A" />
+    <rect x="40" y="9"  width="4" height="7"  fill="#71717A" />
+    <rect x="48" y="6"  width="4" height="10" fill="#A1A1AA" />
+    <rect x="56" y="11" width="4" height="5"  fill="#52525B" />
+    <rect x="64" y="4"  width="4" height="12" fill="#E11D48" />
+    <rect x="72" y="0"  width="4" height="16" fill="#E11D48" />
+    <rect x="80" y="7"  width="4" height="9"  fill="#10B981" />
+  </g>
+
+  <!-- Bottom Micro-Spec Strip -->
+  <text x="600" y="262" text-anchor="middle" fill="#71717A" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" letter-spacing="2.2">
+    <tspan fill="#10B981">v0.2.0</tspan>
+    <tspan dx="18" fill="#3F3F46">·</tspan>
+    <tspan dx="18">0 TOKENS IDLE</tspan>
+    <tspan dx="18" fill="#3F3F46">·</tspan>
+    <tspan dx="18">5 READ-ONLY TOOLS</tspan>
+    <tspan dx="18" fill="#3F3F46">·</tspan>
+    <tspan dx="18" fill="#FAFAFA">ONE-KEY [y] FIX PROMPT</tspan>
+  </text>
+</svg>
