@@ -83,3 +83,37 @@ func TestReadOnlyFlagRegistered(t *testing.T) {
 		t.Fatalf("--read-only default = %q, want false", f.DefValue)
 	}
 }
+
+func TestInitWizardWritesGeminiAndOllamaConfigs(t *testing.T) {
+	dir := t.TempDir()
+	geminiPath := filepath.Join(dir, "gemini.env")
+	secretKey := "synthetic-unit-test-key-0001"
+	var out bytes.Buffer
+	in := strings.NewReader("1\n\n" + secretKey + "\n")
+	if err := runInitWizard(in, &out, geminiPath); err != nil {
+		t.Fatalf("gemini init wizard failed: %v", err)
+	}
+	if strings.Contains(out.String(), secretKey) {
+		t.Fatalf("init wizard echoed API key to stdout: %s", out.String())
+	}
+	data, err := os.ReadFile(geminiPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "GEMINI_API_KEY="+secretKey) || !strings.Contains(string(data), "VIGIL_MODEL=gemini-flash-lite-latest") {
+		t.Fatalf("unexpected gemini env file: %q", string(data))
+	}
+
+	ollamaPath := filepath.Join(dir, "ollama.env")
+	out.Reset()
+	if err := runInitWizard(strings.NewReader("2\n\n"), &out, ollamaPath); err != nil {
+		t.Fatalf("ollama init wizard failed: %v", err)
+	}
+	data, err = os.ReadFile(ollamaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "VIGIL_BASE_URL=http://localhost:11434/v1") || !strings.Contains(string(data), "VIGIL_MODEL=qwen2.5-coder:3b") {
+		t.Fatalf("unexpected ollama env file: %q", string(data))
+	}
+}

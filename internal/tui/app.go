@@ -3,7 +3,10 @@ package tui
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -146,6 +149,16 @@ type AppModel struct {
 	ignoreManagerOpen bool
 	ignoreIdx         int
 
+	helpOpen       bool
+	serviceFilter  string
+	spinnerIdx     int
+	analyzingSince time.Time
+	containerUp    map[string]bool
+
+	lastClickTime time.Time
+	lastClickPane paneKind
+	lastClickY    int
+
 	filterOpen  bool
 	filterInput textinput.Model
 	filterQuery string
@@ -224,6 +237,11 @@ type (
 		sessionID uint64
 		name      string
 		err       error
+	}
+	spinnerTickMsg time.Time
+	editorOpenMsg  struct {
+		target string
+		err    error
 	}
 )
 
@@ -351,6 +369,29 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		cmds := []tea.Cmd{waitForEvent(m.sessionID, m.streamEvents)}
+		if m.containerUp == nil {
+			m.containerUp = make(map[string]bool)
+		}
+		switch msg.ev.Action {
+		case "die", "stop", "kill", "oom":
+			m.containerUp[msg.ev.ContainerID] = false
+		case "start", "restart":
+			m.containerUp[msg.ev.ContainerID] = true
+			svcName := msg.ev.ContainerName
+			if m.activeTarget != nil {
+				for _, c := range m.activeTarget.Containers {
+					if c.ID == msg.ev.ContainerID && c.ComposeService != "" {
+						svcName = c.ComposeService
+						break
+					}
+				}
+			}
+			ts := msg.ev.Timestamp
+			if ts.IsZero() {
+				ts = time.Now()
+			}
+			m.pushStreamLine(fmt.Sprintf("──── %s %s (%s) ────", svcName, msg.ev.Action, ts.Format("15:04:05")))
+		}
 		if msg.ev.Action == "oom" || (msg.ev.Action == "die" && msg.ev.ExitCode != "" && msg.ev.ExitCode != "0") {
 			headline := fmt.Sprintf("Container %s %s (exit=%s)", msg.ev.ContainerName, msg.ev.Action, msg.ev.ExitCode)
 			ev := detect.ErrorEvent{
@@ -436,6 +477,19 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(cmds...)
 
+	case spinnerTickMsg:
+		if m.analyzingCount > 0 {
+			m.spinnerIdx = (m.spinnerIdx + 1) % len(spinnerFrames)
+			return m, spinnerTickCmd()
+		}
+		return m, nil
+
+	case editorOpenMsg:
+		if msg.err != nil {
+			return m, m.setFlash("open editor failed: "+msg.err.Error(), true)
+		}
+		return m, m.setFlash("opened "+msg.target, false)
+
 	case restartMsg:
 		if msg.sessionID != m.sessionID {
 			return m, nil
@@ -443,6 +497,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			return m, m.setFlash("restart failed: "+msg.err.Error(), true)
 		}
+		m.pushStreamLine(fmt.Sprintf("──── %s restarted (%s) ────", msg.name, time.Now().Format("15:04:05")))
 		return m, m.setFlash("restarted "+msg.name, false)
 
 	case historyMsg:
@@ -468,6 +523,9 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.analyzingCount > 0 {
 			m.analyzingCount--
+		}
+		if m.analyzingCount == 0 {
+			m.analyzingSince = time.Time{}
 		}
 		idx, ok := m.sigIndex[msg.signature]
 		if !ok {
@@ -526,10 +584,14 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			return m, m.setFlash("copy failed: "+msg.err.Error(), true)
 		}
-		if msg.kind == "compact" {
+		switch msg.kind {
+		case "compact":
 			return m, m.setFlash("copied compact prompt", false)
+		case "logs":
+			return m, m.setFlash("copied visible stream logs", false)
+		default:
+			return m, m.setFlash("copied full prompt", false)
 		}
-		return m, m.setFlash("copied full prompt", false)
 
 	case clearFlashMsg:
 		if !m.flashUntil.IsZero() && time.Now().After(m.flashUntil) {
@@ -550,6 +612,9 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.followUpOpen {
 			return m.handleFollowUpKey(msg)
+		}
+		if m.helpOpen {
+			return m.handleHelpKey(msg)
 		}
 		if m.ignoreManagerOpen {
 			return m.handleIgnoreManagerKey(msg)
@@ -676,12 +741,26 @@ func (m *AppModel) handleCockpitKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.dismissSelectedCmd()
 	case "D":
 		return m, m.clearAllIncidentsCmd()
+	case "f1", "H":
+		m.helpOpen = true
+		m.ignoreManagerOpen = false
+		m.promptPreviewOpen = false
+		m.followUpOpen = false
+		m.focusedPane = paneDiagnosis
+		return m, nil
+	case "s":
+		return m, m.cycleServiceFilter()
+	case "l":
+		return m, m.copyVisibleLogsCmd()
+	case "o":
+		return m, m.openInEditorCmd()
 	case "u":
 		if m.ignoreList == nil || m.ignoreList.Len() == 0 {
 			return m, m.setFlash("no muted rules in .vigilignore", false)
 		}
 		m.ignoreManagerOpen = true
 		m.ignoreIdx = 0
+		m.helpOpen = false
 		m.promptPreviewOpen = false
 		m.followUpOpen = false
 		m.focusedPane = paneDiagnosis
@@ -697,6 +776,12 @@ func (m *AppModel) handleCockpitKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.zoomed {
 			m.zoomed = false
 			return m, nil
+		}
+		if m.serviceFilter != "" {
+			m.serviceFilter = ""
+			m.streamScroll = 0
+			m.ensureValidSelection()
+			return m, m.setFlash("service: all", false)
 		}
 		if m.filterQuery != "" {
 			m.filterQuery = ""
@@ -901,10 +986,161 @@ func (m *AppModel) rebuildSigIndex() {
 	}
 }
 
+func (m *AppModel) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "q", "ctrl+c":
+		m.shutdown()
+		return m, tea.Quit
+	case "H", "f1", "esc", "enter":
+		m.helpOpen = false
+		return m, nil
+	}
+	return m, nil
+}
+
+func (m *AppModel) cycleServiceFilter() tea.Cmd {
+	if m.activeTarget == nil || len(m.activeTarget.Containers) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{})
+	var svcs []string
+	for _, c := range m.activeTarget.Containers {
+		name := c.ComposeService
+		if name == "" {
+			name = c.Name
+		}
+		if name == "" {
+			continue
+		}
+		if _, ok := seen[name]; !ok {
+			seen[name] = struct{}{}
+			svcs = append(svcs, name)
+		}
+	}
+	sort.Strings(svcs)
+	if len(svcs) <= 1 {
+		return m.setFlash("single service target", false)
+	}
+	next := ""
+	if m.serviceFilter == "" {
+		next = svcs[0]
+	} else {
+		for i, s := range svcs {
+			if strings.EqualFold(s, m.serviceFilter) {
+				if i+1 < len(svcs) {
+					next = svcs[i+1]
+				}
+				break
+			}
+		}
+	}
+	m.serviceFilter = next
+	m.streamScroll = 0
+	m.ensureValidSelection()
+	if next == "" {
+		return m.setFlash("service: all", false)
+	}
+	return m.setFlash("service: "+next, false)
+}
+
+func (m *AppModel) copyVisibleLogsCmd() tea.Cmd {
+	lines := m.filteredLogLines()
+	if len(lines) == 0 {
+		return m.setFlash("no stream logs to copy", true)
+	}
+	if len(lines) > 50 {
+		lines = lines[len(lines)-50:]
+	}
+	payload := redact.Scrub(strings.Join(lines, "\n"))
+	clip := m.clipboard
+	ctx := m.parentCtx
+	return func() tea.Msg {
+		tctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		return clipboardMsg{kind: "logs", err: clip.Copy(tctx, payload)}
+	}
+}
+
+func (m *AppModel) openInEditorCmd() tea.Cmd {
+	if len(m.incidents) == 0 || m.selectedIdx < 0 || m.selectedIdx >= len(m.incidents) {
+		return m.setFlash("no incident selected", true)
+	}
+	inc := m.incidents[m.selectedIdx]
+	file := inc.Event.SourceFile
+	line := inc.Event.SourceLine
+	if inc.Diagnosis != nil && inc.Diagnosis.AffectedFile != "" {
+		file = inc.Diagnosis.AffectedFile
+		line = inc.Diagnosis.AffectedLine
+	}
+	if strings.TrimSpace(file) == "" {
+		return m.setFlash("no source file for this incident", true)
+	}
+
+	var mounts []docker.Mount
+	if m.activeTarget != nil {
+		for _, c := range m.activeTarget.Containers {
+			mounts = append(mounts, c.Mounts...)
+		}
+	}
+	hostPath := docker.ResolveHostPath(mounts, file, m.sourceRoot)
+	if m.sourceRoot != "" && !filepath.IsAbs(hostPath) {
+		hostPath = filepath.Join(m.sourceRoot, hostPath)
+	}
+	target := hostPath
+	if line > 0 {
+		target = fmt.Sprintf("%s:%d", hostPath, line)
+	}
+
+	editor := strings.TrimSpace(os.Getenv("VIGIL_EDITOR"))
+	if editor == "" {
+		if p, err := exec.LookPath("cursor"); err == nil {
+			editor = p
+		} else if p, err := exec.LookPath("code"); err == nil {
+			editor = p
+		}
+	}
+	if editor == "" {
+		return m.setFlash("set VIGIL_EDITOR or install VS Code/Cursor CLI", true)
+	}
+
+	displayTarget := shortPath(target)
+	return func() tea.Msg {
+		cmd := exec.Command(editor, "-g", target)
+		if err := cmd.Start(); err != nil {
+			return editorOpenMsg{target: displayTarget, err: err}
+		}
+		go func() { _ = cmd.Wait() }()
+		return editorOpenMsg{target: displayTarget}
+	}
+}
+
+func (m *AppModel) pushStreamLine(display string) {
+	if m.logRing == nil {
+		return
+	}
+	m.logRing.Push(display)
+	if m.streamScroll > 0 {
+		m.streamScroll++
+		if maxLen := m.streamMaxScroll(); m.streamScroll > maxLen {
+			m.streamScroll = maxLen
+		}
+	}
+}
+
+func spinnerTickCmd() tea.Cmd {
+	return tea.Tick(120*time.Millisecond, func(t time.Time) tea.Msg {
+		return spinnerTickMsg(t)
+	})
+}
+
 func (m *AppModel) filteredIncidentIndices() []int {
 	q := strings.ToLower(strings.TrimSpace(m.filterQuery))
+	svc := strings.ToLower(strings.TrimSpace(m.serviceFilter))
 	indices := make([]int, 0, len(m.incidents))
 	for i, inc := range m.incidents {
+		if svc != "" && !strings.EqualFold(inc.Event.Service, svc) {
+			continue
+		}
 		if q == "" ||
 			strings.Contains(strings.ToLower(inc.Event.Headline), q) ||
 			strings.Contains(strings.ToLower(inc.Event.Service), q) ||
@@ -1157,6 +1393,30 @@ func (m *AppModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	hovered := lay.paneAt(msg.X, msg.Y)
 	m.focusedPane = hovered
 
+	// Double-click any panel title row to toggle single-pane zoom.
+	isTitleRow := msg.Y == 2 && (hovered == paneIncidents || hovered == paneDiagnosis || m.zoomed)
+	if !m.zoomed && hovered == paneStream && msg.Y == 1+lay.incOuterH+1 {
+		isTitleRow = true
+	}
+	if isTitleRow {
+		now := time.Now()
+		if now.Sub(m.lastClickTime) <= 400*time.Millisecond && m.lastClickPane == hovered && m.lastClickY == msg.Y {
+			m.zoomed = !m.zoomed
+			m.lastClickTime = time.Time{}
+			return m, nil
+		}
+		m.lastClickTime = now
+		m.lastClickPane = hovered
+		m.lastClickY = msg.Y
+		return m, nil
+	}
+	m.lastClickTime = time.Time{}
+
+	// Click directly on the AI FIX PROMPT footer bar inside DIAGNOSIS to copy full prompt.
+	if !m.promptPreviewOpen && !m.ignoreManagerOpen && !m.helpOpen && len(m.incidents) > 0 && hovered == paneDiagnosis && msg.Y >= lay.h-8 && msg.Y <= lay.h-2 {
+		return m, m.copySelectedPromptCmd(false)
+	}
+
 	// Click directly on a rule row inside the Muted Rules Manager.
 	if m.ignoreManagerOpen && (hovered == paneDiagnosis || m.zoomed) && m.ignoreList != nil {
 		rules := m.ignoreList.Rules()
@@ -1251,16 +1511,25 @@ func (m *AppModel) filteredLogLines() []string {
 		return nil
 	}
 	lines := m.logRing.Snapshot()
-	if q := strings.ToLower(strings.TrimSpace(m.filterQuery)); q != "" {
-		filtered := make([]string, 0, len(lines))
-		for _, l := range lines {
-			if strings.Contains(strings.ToLower(l), q) {
-				filtered = append(filtered, l)
-			}
-		}
-		return filtered
+	q := strings.ToLower(strings.TrimSpace(m.filterQuery))
+	svc := strings.ToLower(strings.TrimSpace(m.serviceFilter))
+	if q == "" && svc == "" {
+		return lines
 	}
-	return lines
+	svcPrefix := "[" + svc + "] "
+	divPrefix := "──── " + svc + " "
+	filtered := make([]string, 0, len(lines))
+	for _, l := range lines {
+		low := strings.ToLower(l)
+		if svc != "" && !strings.HasPrefix(low, svcPrefix) && !strings.HasPrefix(low, divPrefix) {
+			continue
+		}
+		if q != "" && !strings.Contains(low, q) {
+			continue
+		}
+		filtered = append(filtered, l)
+	}
+	return filtered
 }
 
 func clampInt(v, lo, hi int) int {
@@ -1335,6 +1604,14 @@ func (m *AppModel) attachTarget(t docker.Target) tea.Cmd {
 	m.promptScroll = 0
 	m.ignoreManagerOpen = false
 	m.ignoreIdx = 0
+	m.helpOpen = false
+	m.serviceFilter = ""
+	m.spinnerIdx = 0
+	m.analyzingSince = time.Time{}
+	m.containerUp = make(map[string]bool, len(t.Containers))
+	for _, c := range t.Containers {
+		m.containerUp[c.ID] = true
+	}
 	m.focusedPane = paneIncidents
 	m.zoomed = false
 	m.dragging = dragNone
@@ -1421,13 +1698,7 @@ func (m *AppModel) ingestLogLine(l docker.LogLine, cmds *[]tea.Cmd) {
 	if l.Service != "" {
 		display = fmt.Sprintf("[%s] %s", l.Service, cleanMsg)
 	}
-	m.logRing.Push(display)
-	if m.streamScroll > 0 {
-		m.streamScroll++
-		if maxLen := m.streamMaxScroll(); m.streamScroll > maxLen {
-			m.streamScroll = maxLen
-		}
-	}
+	m.pushStreamLine(display)
 
 	if ev := m.assembler.Ingest(detect.LogEntry{
 		ContainerID:   l.ContainerID,
@@ -1500,7 +1771,12 @@ func (m *AppModel) recordErrorEvent(ev detect.ErrorEvent, cmds *[]tea.Cmd) {
 
 	inc.State = IncidentAnalyzing
 	inc.SuppressedWhy = ""
+	wasIdle := m.analyzingCount == 0
 	m.analyzingCount++
+	if wasIdle {
+		m.analyzingSince = time.Now()
+		*cmds = append(*cmds, spinnerTickCmd())
+	}
 	*cmds = append(*cmds, m.investigateCmd(ev))
 }
 
@@ -1529,7 +1805,12 @@ func (m *AppModel) reanalyzeSelectedCmd() tea.Cmd {
 	inc.State = IncidentAnalyzing
 	inc.AnalysisErr = ""
 	inc.SuppressedWhy = ""
+	wasIdle := m.analyzingCount == 0
 	m.analyzingCount++
+	if wasIdle {
+		m.analyzingSince = time.Now()
+		return tea.Batch(spinnerTickCmd(), m.investigateCmd(inc.Event))
+	}
 	return m.investigateCmd(inc.Event)
 }
 

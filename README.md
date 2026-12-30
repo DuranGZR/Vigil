@@ -6,7 +6,7 @@
 
 <p>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-09090b?style=flat-square&amp;labelColor=18181b" /></a>
-  <img alt="Version: v1.0.3" src="https://img.shields.io/badge/version-v1.0.3-10b981?style=flat-square&amp;labelColor=18181b" />
+  <img alt="Version: v1.1.0" src="https://img.shields.io/badge/version-v1.1.0-10b981?style=flat-square&amp;labelColor=18181b" />
   <a href="https://github.com/DuranGZR/Vigil/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/DuranGZR/Vigil/ci.yml?branch=main&amp;style=flat-square&amp;label=ci&amp;labelColor=18181b" /></a>
   <img alt="Go: 1.26+" src="https://img.shields.io/badge/go-1.26+-a1a1aa?style=flat-square&amp;labelColor=18181b" />
   <img alt="Mode: Read-Only" src="https://img.shields.io/badge/tools-read--only-e11d48?style=flat-square&amp;labelColor=18181b" />
@@ -189,6 +189,12 @@ Don't have Go installed? Download the pre-built Windows binary (`vigil_vX.Y.Z_wi
 
 ### 2. Set your key once
 
+Run the interactive wizard — or edit `.env` manually:
+
+```sh
+vigil init
+```
+
 `vigil` reads environment variables in order without overwriting existing values: **process env** → **`.env`** → **`%APPDATA%\vigil\.env`** (Windows) or **`~/.vigil/.env`**.
 
 **Gemini AI Studio (default):** Get a free key at [Google AI Studio (`aistudio.google.com/apikey`)](https://aistudio.google.com/apikey) — or skip keys altogether with local Ollama.
@@ -285,14 +291,17 @@ deprecated warning       # Case-insensitive substring matched against headline o
 
 ## Keybindings
 
-| Primary | Action | Utility | Action |
+| Primary | Action | Layout & Utility | Action |
 |---|---|---|---|
-| `y` | Copy full AI Fix Prompt | `h` | Scan last 5 minutes of logs |
-| `Y` | Copy compact 4-line prompt | `a` | Re-analyze (bypasses cooldown) |
-| `p` | Toggle scrollable prompt preview | `R` | Restart container (`y/n` confirm; off with `--read-only`) |
-| `?` | Ask inline follow-up question | `c` | Switch container / Compose group |
-| `/` | Live filter (`Esc` clears) | `m` | Mute notifications & bell |
-| `i` | Ignore signature in `.vigilignore` | `q` | Quit cleanly |
+| `y` / `Y` | Copy full / compact AI Fix Prompt | `Tab` / `S-Tab` | Switch focused pane |
+| `p` | Toggle scrollable prompt preview | `←/→` / `Shift+Wheel` | Pan long lines horizontally |
+| `?` | Ask inline follow-up question | `z` / double-click title | Zoom single pane (`Esc` restores) |
+| `o` | Open `file:line` in editor (`VIGIL_EDITOR` / `cursor` / `code`) | Drag border / `=` | Resize splitters / reset layout |
+| `l` | Copy last 50 visible stream logs (redacted) | `End` / `G` | Jump paused `STREAM` back to live |
+| `d` / `D` | Resolve selected / clear all incidents | `s` | Cycle service filter (`all → svc`) |
+| `i` / `u` | Ignore to `.vigilignore` / manage muted rules | `/` | Live text filter (`Esc` clears) |
+| `a` / `h` | Re-analyze / scan last 5 minutes | `R` / `c` / `m` | Restart (`y/n`) / switch / mute alerts |
+| `H` / `F1` | Open shortcuts & mouse guide | `q` | Quit cleanly |
 
 ---
 

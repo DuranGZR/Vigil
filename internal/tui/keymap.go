@@ -45,15 +45,17 @@ var cockpitFooterItems = [][2]string{
 	{"tab", "pane"},
 	{"z", "zoom"},
 	{"y/Y", "prompt"},
-	{"p", "preview"},
 	{"d", "resolve"},
-	{"i", "ignore"},
 	{"u", "muted"},
-	{"?", "ask"},
-	{"/", "filter"},
-	{"R", "restart"},
-	{"c", "switch"},
-	{"m", "mute"},
+	{"s", "svc"},
+	{"l", "logs"},
+	{"o", "open"},
+	{"H", "help"},
+	{"q", "quit"},
+}
+
+var helpFooterItems = [][2]string{
+	{"H/f1/esc", "close"},
 	{"q", "quit"},
 }
 

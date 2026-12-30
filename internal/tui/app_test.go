@@ -808,3 +808,100 @@ func TestDismissClearAndUnignoreManager(t *testing.T) {
 		t.Fatalf("expected ev1 to alert again after unmute, got %d incidents", len(m.incidents))
 	}
 }
+
+func TestV110ErgonomicsHelpServiceLogsDividerAndDoubleClick(t *testing.T) {
+	clip := &fakeClipboard{}
+	fakeDocker := &docker.FakeReader{
+		Targets: []docker.Target{{
+			Kind: docker.TargetKindCompose,
+			Name: "shop",
+			Containers: []docker.ContainerInfo{
+				{ID: "c1", Name: "shop-api-1", ComposeProject: "shop", ComposeService: "api"},
+				{ID: "c2", Name: "shop-worker-1", ComposeProject: "shop", ComposeService: "worker"},
+			},
+		}},
+	}
+	m := NewAppModel(context.Background(), Options{
+		Config:    config.Default(),
+		Docker:    fakeDocker,
+		Notifier:  notify.NewDispatcher(false, false, nil),
+		Clipboard: clip,
+	})
+	m.width = 120
+	m.height = 34
+	_ = m.attachTarget(fakeDocker.Targets[0])
+
+	// 1. [H] opens shortcuts & mouse help panel even with 0 incidents; Esc closes it.
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'H'}})
+	if !m.helpOpen {
+		t.Fatal("expected helpOpen=true on 'H'")
+	}
+	if !strings.Contains(m.View(), "SHORTCUTS & MOUSE") {
+		t.Fatal("expected SHORTCUTS & MOUSE panel in View()")
+	}
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.helpOpen {
+		t.Fatal("expected helpOpen=false on Esc")
+	}
+
+	// 2. Service cycle [s] filters both incidents and stream logs.
+	var cmds []tea.Cmd
+	m.ingestLogLine(docker.LogLine{ContainerID: "c1", Service: "api", Message: "Authorization: Bearer secret-tok-1234567890", Timestamp: time.Now()}, &cmds)
+	m.ingestLogLine(docker.LogLine{ContainerID: "c2", Service: "worker", Message: "worker job done", Timestamp: time.Now()}, &cmds)
+	m.recordErrorEvent(detect.ErrorEvent{ID: "e1", Signature: "s1", ContainerID: "c1", Service: "api", Severity: detect.SeverityError, Headline: "api boom", Timestamp: time.Now()}, &cmds)
+	m.recordErrorEvent(detect.ErrorEvent{ID: "e2", Signature: "s2", ContainerID: "c2", Service: "worker", Severity: detect.SeverityError, Headline: "worker boom", Timestamp: time.Now()}, &cmds)
+
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	if m.serviceFilter != "api" {
+		t.Fatalf("expected serviceFilter=api, got %q", m.serviceFilter)
+	}
+	if len(m.filteredIncidentIndices()) != 1 || len(m.filteredLogLines()) != 1 {
+		t.Fatalf("expected 1 filtered incident & 1 log for api, got inc=%d logs=%d", len(m.filteredIncidentIndices()), len(m.filteredLogLines()))
+	}
+	if !strings.Contains(m.View(), "[api]") {
+		t.Fatal("expected [api] badge in View()")
+	}
+
+	// 3. [l] copies visible stream logs with secrets scrubbed.
+	_, logCopyCmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}})
+	if logCopyCmd == nil {
+		t.Fatal("expected clipboard command on 'l'")
+	}
+	_, _ = m.Update(logCopyCmd())
+	if strings.Contains(clip.copied, "secret-tok-1234567890") || !strings.Contains(clip.copied, "[REDACTED]") {
+		t.Fatalf("expected copied stream logs redacted, got %q", clip.copied)
+	}
+
+	// Cycle back to all services.
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}}) // worker
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}}) // all
+	if m.serviceFilter != "" {
+		t.Fatalf("expected serviceFilter cleared, got %q", m.serviceFilter)
+	}
+
+	// 4. Lifecycle events update container health (1/2 up -> 2/2 up) and push restart divider.
+	_, _ = m.Update(lifecycleMsg{sessionID: m.sessionID, ev: docker.LifecycleEvent{ContainerID: "c2", ContainerName: "shop-worker-1", Action: "die", ExitCode: "0"}})
+	if !strings.Contains(m.View(), "1/2 up") {
+		t.Fatal("expected '1/2 up' health indicator in header after worker die")
+	}
+	_, _ = m.Update(lifecycleMsg{sessionID: m.sessionID, ev: docker.LifecycleEvent{ContainerID: "c2", ContainerName: "shop-worker-1", Action: "restart", Timestamp: time.Now()}})
+	if !strings.Contains(m.View(), "2/2 up") || !strings.Contains(strings.Join(m.logRing.Snapshot(), "\n"), "──── worker restart") {
+		t.Fatal("expected '2/2 up' and restart divider in STREAM after worker restart")
+	}
+
+	// 5. Double-clicking INCIDENTS title row toggles single-pane zoom.
+	_, _ = m.Update(tea.MouseMsg{X: 5, Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	_, _ = m.Update(tea.MouseMsg{X: 5, Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	if !m.zoomed {
+		t.Fatal("expected double-click on panel title row to toggle zoom")
+	}
+
+	// 6. Spinner tick advances while analyzingCount > 0.
+	m.analyzingCount = 1
+	m.analyzingSince = time.Now().Add(-2 * time.Second)
+	before := m.spinnerIdx
+	_, nextTick := m.Update(spinnerTickMsg(time.Now()))
+	if m.spinnerIdx == before || nextTick == nil {
+		t.Fatal("expected spinnerIdx to advance and schedule next tick while analyzing")
+	}
+}

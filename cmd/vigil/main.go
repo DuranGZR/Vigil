@@ -21,7 +21,7 @@ import (
 	"github.com/DuranGZR/Vigil/internal/tui"
 )
 
-const version = "v1.0.3"
+const version = "v1.1.0"
 
 type cliFlags struct {
 	sourceRoot string
@@ -61,6 +61,18 @@ func newRootCmd() *cobra.Command {
 	root.Flags().BoolVar(&flags.bell, "bell", false, "Enable terminal bell on new errors")
 	root.Flags().BoolVar(&flags.noHistory, "no-history", false, "Disable saving Markdown diagnosis reports under .vigil/history")
 	root.Flags().BoolVar(&flags.readOnly, "read-only", false, "Strict read-only mode: disable container restart ([R]) and local file writes")
+
+	root.AddCommand(&cobra.Command{
+		Use:   "init",
+		Short: "Interactive setup wizard to configure your global vigil .env",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			envPath, err := defaultGlobalEnvPath()
+			if err != nil {
+				return err
+			}
+			return runInitWizard(os.Stdin, os.Stdout, envPath)
+		},
+	})
 
 	root.AddCommand(&cobra.Command{
 		Use:   "history",
