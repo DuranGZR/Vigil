@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/DuranGZR/Vigil/internal/redact"
 )
 
 const (
@@ -30,6 +32,7 @@ type LogEntry struct {
 	Service       string
 	Stream        string
 	Timestamp     time.Time
+	ReceivedAt    time.Time
 	Message       string
 }
 
@@ -73,10 +76,11 @@ type activeEvent struct {
 	lines []string
 }
 
-// Assembler groups error headlines and multi-line stacktraces per container stream.
+// Assembler groups error headlines and multi-line stacktraces per container stream (stdout/stderr separated).
 type Assembler struct {
 	maxStackLines int
 	contextLines  int
+	contextRings  map[string]*RingBuffer[string]
 	streams       map[string]*streamState
 	seq           atomic.Uint64
 }
@@ -86,39 +90,58 @@ func NewAssembler() *Assembler {
 	return &Assembler{
 		maxStackLines: defaultMaxStackLines,
 		contextLines:  defaultContextLines,
+		contextRings:  make(map[string]*RingBuffer[string]),
 		streams:       make(map[string]*streamState),
 	}
 }
 
-func (a *Assembler) stateFor(containerID string) *streamState {
-	st, ok := a.streams[containerID]
+func streamKey(containerID, stream string) string {
+	s := strings.TrimSpace(stream)
+	if s == "" {
+		s = "stdout"
+	}
+	return containerID + ":" + s
+}
+
+func (a *Assembler) stateFor(containerID, stream string) *streamState {
+	ring, ok := a.contextRings[containerID]
+	if !ok {
+		ring = NewRingBuffer[string](a.contextLines)
+		a.contextRings[containerID] = ring
+	}
+	key := streamKey(containerID, stream)
+	st, ok := a.streams[key]
 	if !ok {
 		st = &streamState{
-			ring: NewRingBuffer[string](a.contextLines),
+			ring: ring,
 		}
-		a.streams[containerID] = st
+		a.streams[key] = st
 	}
 	return st
 }
 
 // Ingest processes one log entry and returns any completed ErrorEvent flushed by this line.
 func (a *Assembler) Ingest(entry LogEntry) *ErrorEvent {
-	msg := StripANSI(strings.TrimRight(entry.Message, "\r\n"))
+	msg := redact.Scrub(StripANSI(strings.TrimRight(entry.Message, "\r\n")))
 	if strings.TrimSpace(msg) == "" {
 		return nil
 	}
 	entry.Message = msg
 
-	st := a.stateFor(entry.ContainerID)
+	st := a.stateFor(entry.ContainerID, entry.Stream)
 	ts := entry.Timestamp
 	if ts.IsZero() {
 		ts = time.Now()
+	}
+	appendTime := entry.ReceivedAt
+	if appendTime.IsZero() {
+		appendTime = ts
 	}
 
 	if st.active != nil {
 		if len(st.active.lines) < a.maxStackLines && isContinuationLine(msg, st.active.lines) {
 			st.active.lines = append(st.active.lines, msg)
-			st.lastAppend = ts
+			st.lastAppend = appendTime
 			// Python tracebacks end with the exception line (e.g. "ValueError: bad input").
 			if isFinalPythonException(st.active.lines[0], msg) {
 				ev := a.finalize(st)
@@ -134,13 +157,13 @@ func (a *Assembler) Ingest(entry LogEntry) *ErrorEvent {
 
 		// If the new line itself starts a new error, begin capturing it immediately.
 		if sev, headline, ok := classifyLine(msg); ok {
-			a.startEvent(st, entry, ts, sev, headline, msg)
+			a.startEvent(st, entry, ts, appendTime, sev, headline, msg)
 		}
 		return flushed
 	}
 
 	if sev, headline, ok := classifyLine(msg); ok {
-		a.startEvent(st, entry, ts, sev, headline, msg)
+		a.startEvent(st, entry, ts, appendTime, sev, headline, msg)
 		st.ring.Push(formatContextLine(entry))
 		return nil
 	}
@@ -171,7 +194,7 @@ func (a *Assembler) FlushStale(now time.Time, quietWindow time.Duration) []Error
 	return out
 }
 
-func (a *Assembler) startEvent(st *streamState, entry LogEntry, ts time.Time, sev Severity, headline, rawLine string) {
+func (a *Assembler) startEvent(st *streamState, entry LogEntry, ts, appendTime time.Time, sev Severity, headline, rawLine string) {
 	service := entry.Service
 	if service == "" {
 		service = entry.ContainerName
@@ -192,7 +215,7 @@ func (a *Assembler) startEvent(st *streamState, entry LogEntry, ts time.Time, se
 		},
 		lines: []string{rawLine},
 	}
-	st.lastAppend = ts
+	st.lastAppend = appendTime
 }
 
 func (a *Assembler) finalize(st *streamState) *ErrorEvent {
@@ -215,7 +238,7 @@ func (a *Assembler) finalize(st *streamState) *ErrorEvent {
 }
 
 func formatContextLine(entry LogEntry) string {
-	clean := StripANSI(entry.Message)
+	clean := redact.Scrub(StripANSI(entry.Message))
 	if entry.Service != "" {
 		return fmt.Sprintf("[%s] %s", entry.Service, clean)
 	}
@@ -240,8 +263,8 @@ func classifyLine(msg string) (Severity, string, bool) {
 
 	// Check structured JSON log lines first.
 	if strings.HasPrefix(trimmed, "{") && strings.HasSuffix(trimmed, "}") {
-		if sev, headline, ok := classifyJSONLine(trimmed); ok {
-			return sev, headline, true
+		if sev, headline, ok, handled := classifyJSONLine(trimmed); handled {
+			return sev, headline, ok
 		}
 	}
 
@@ -258,10 +281,10 @@ func classifyLine(msg string) (Severity, string, bool) {
 	return "", "", false
 }
 
-func classifyJSONLine(trimmed string) (Severity, string, bool) {
+func classifyJSONLine(trimmed string) (Severity, string, bool, bool) {
 	var obj map[string]any
 	if err := json.Unmarshal([]byte(trimmed), &obj); err != nil {
-		return "", "", false
+		return "", "", false, false
 	}
 
 	levelRaw := ""
@@ -277,25 +300,30 @@ func classifyJSONLine(trimmed string) (Severity, string, bool) {
 		sev = SeverityFatal
 	case "error", "err", "severe":
 		sev = SeverityError
-	case "warn", "warning":
-		// Warnings alone do not trigger error investigation.
+	case "info", "debug", "trace", "warn", "warning":
+		// Keep HTTP 5xx actionable, otherwise stop here so plain-text regexes
+		// do not false-positive on fields like `"error":null` or `"error":""`.
 		_ = warnLineRe
-		return "", "", false
+		if code, ok := obj["status"].(float64); ok && code >= 500 {
+			sev = SeverityError
+		} else {
+			return "", "", false, true
+		}
 	default:
 		// Also check HTTP status >= 500 if level is absent.
 		if code, ok := obj["status"].(float64); ok && code >= 500 {
 			sev = SeverityError
 		} else {
-			return "", "", false
+			return "", "", false, false
 		}
 	}
 
 	for _, k := range []string{"error", "err", "msg", "message"} {
 		if v, ok := obj[k].(string); ok && strings.TrimSpace(v) != "" {
-			return sev, truncateHeadline(strings.TrimSpace(v)), true
+			return sev, truncateHeadline(strings.TrimSpace(v)), true, true
 		}
 	}
-	return sev, truncateHeadline(trimmed), true
+	return sev, truncateHeadline(trimmed), true, true
 }
 
 func isContinuationLine(msg string, activeLines []string) bool {

@@ -13,7 +13,7 @@ var (
 	skKey      = regexp.MustCompile(`\bsk-(?:proj-|ant-)?[0-9A-Za-z_-]{16,}\b`)
 	githubTok  = regexp.MustCompile(`\bgh[pousr]_[0-9A-Za-z_]{20,}\b`)
 	urlCredRe  = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@]+):([^/\s@]+)@`)
-	kvSecretRe = regexp.MustCompile(`(?i)((?:["']?(?:api[_-]?key|secret(?:[_-]?key)?|password|passwd|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key|token)["']?)\s*[:=]\s*)(?:["']([^"'\r\n]+)["']|([^\s"',;}\]]+))`)
+	kvSecretRe = regexp.MustCompile(`(?i)((?:["']?(?:api[_-]?key|secret(?:[_-]?key)?|password|passwd|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|private[_-]?key|token)["']?)\s*[:=]\s*)(?:(\[REDACTED\])|["']([^"'\r\n]+)["']|([^\s"',;}\]]+))`)
 )
 
 // Scrub replaces recognized secrets, credentials, tokens, and private keys with [REDACTED].
@@ -30,13 +30,17 @@ func Scrub(input string) string {
 	out = urlCredRe.ReplaceAllString(out, "$1:"+placeholder+"@")
 	out = kvSecretRe.ReplaceAllStringFunc(out, func(match string) string {
 		sub := kvSecretRe.FindStringSubmatchIndex(match)
-		if len(sub) < 4 {
+		if len(sub) < 8 {
+			return match
+		}
+		// Leave already-redacted placeholders intact so we never emit [REDACTED]].
+		if sub[4] >= 0 {
 			return match
 		}
 		prefix := match[sub[2]:sub[3]]
 		// Preserve surrounding quotes when redacting a quoted value.
-		if sub[4] >= 0 {
-			quote := match[sub[4]-1 : sub[4]]
+		if sub[6] >= 0 {
+			quote := match[sub[6]-1 : sub[6]]
 			return prefix + quote + placeholder + quote
 		}
 		return prefix + placeholder

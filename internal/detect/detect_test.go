@@ -403,3 +403,146 @@ func TestAssemblerStripsANSIAndPreservesRealInfoWordErrors(t *testing.T) {
 		t.Fatalf("missing expected events: json=%t stack=%t userInfo=%t lowerInfo=%t", sawJSON, sawStack, sawUserInfo, sawLowerInfo)
 	}
 }
+
+func TestNormalizeAlphanumericRequestAndTraceIDs(t *testing.T) {
+	a := "ERROR 2026-12-30T10:00:00Z req=abc-xyz trace_id=deadbeef1 TypeError: boom"
+	b := "ERROR 2026-12-30T10:05:00Z req=storm-0042 trace_id=z9y8x7 TypeError: boom"
+	if na, nb := Normalize(a), Normalize(b); na != nb {
+		t.Fatalf("Normalize mismatch:\n a=%q\n b=%q", na, nb)
+	}
+	if Signature("api", a) != Signature("api", b) {
+		t.Fatalf("expected identical signatures for varying req/trace IDs")
+	}
+}
+
+func TestAssemblerSeparatesStdoutAndStderrStreams(t *testing.T) {
+	asm := NewAssembler()
+	base := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+
+	// Preceding stdout request log should appear in ContextLines for stderr crashes.
+	_ = asm.Ingest(LogEntry{ContainerID: "c1", Service: "svc", Stream: "stdout", Timestamp: base, Message: "INFO handling checkout"})
+
+	// Interleave stdout INFO noise right inside a Go panic on stderr.
+	_ = asm.Ingest(LogEntry{ContainerID: "c1", Service: "svc", Stream: "stderr", Timestamp: base, Message: "panic: db pool exhausted"})
+	if ev := asm.Ingest(LogEntry{ContainerID: "c1", Service: "svc", Stream: "stdout", Timestamp: base, Message: "INFO noisy access log 1"}); ev != nil {
+		t.Fatalf("stdout INFO prematurely flushed stderr Go panic: %+v", ev)
+	}
+	_ = asm.Ingest(LogEntry{ContainerID: "c1", Service: "svc", Stream: "stderr", Timestamp: base, Message: "goroutine 42 [running]:"})
+	if ev := asm.Ingest(LogEntry{ContainerID: "c1", Service: "svc", Stream: "stdout", Timestamp: base, Message: "INFO noisy access log 2"}); ev != nil {
+		t.Fatalf("stdout INFO prematurely flushed stderr Go panic: %+v", ev)
+	}
+	_ = asm.Ingest(LogEntry{ContainerID: "c1", Service: "svc", Stream: "stderr", Timestamp: base, Message: "main.(*Pool).Acquire(0xc000120000)"})
+	_ = asm.Ingest(LogEntry{ContainerID: "c1", Service: "svc", Stream: "stderr", Timestamp: base, Message: "\t/app/src/pool.go:27 +0x45"})
+
+	flushed := asm.Flush()
+	if len(flushed) != 1 {
+		t.Fatalf("expected 1 unified Go panic event, got %d: %+v", len(flushed), flushed)
+	}
+	if flushed[0].SourceFile != "/app/src/pool.go" || flushed[0].SourceLine != 27 {
+		t.Fatalf("expected /app/src/pool.go:27, got %s:%d", flushed[0].SourceFile, flushed[0].SourceLine)
+	}
+	if !strings.Contains(strings.Join(flushed[0].ContextLines, "\n"), "handling checkout") {
+		t.Fatalf("expected preceding stdout context line, got %v", flushed[0].ContextLines)
+	}
+
+	// Same interleaving protection for Python Traceback on stderr.
+	_ = asm.Ingest(LogEntry{ContainerID: "c2", Service: "worker", Stream: "stderr", Timestamp: base, Message: "Traceback (most recent call last):"})
+	if ev := asm.Ingest(LogEntry{ContainerID: "c2", Service: "worker", Stream: "stdout", Timestamp: base, Message: "INFO heartbeat"}); ev != nil {
+		t.Fatalf("stdout INFO prematurely flushed Python traceback: %+v", ev)
+	}
+	_ = asm.Ingest(LogEntry{ContainerID: "c2", Service: "worker", Stream: "stderr", Timestamp: base, Message: `  File "/app/src/worker.py", line 18, in process_job`})
+	_ = asm.Ingest(LogEntry{ContainerID: "c2", Service: "worker", Stream: "stderr", Timestamp: base, Message: `    job_id = event["job_payload"]["id"]`})
+	ev := asm.Ingest(LogEntry{ContainerID: "c2", Service: "worker", Stream: "stderr", Timestamp: base, Message: "KeyError: 'job_payload'"})
+	if ev == nil || ev.Severity != SeverityFatal || ev.Headline != "KeyError: 'job_payload'" || ev.SourceFile != "/app/src/worker.py" || ev.SourceLine != 18 {
+		t.Fatalf("unexpected Python traceback event: %+v", ev)
+	}
+}
+
+func TestAssemblerScrubsSecretsFromHeadlineAndRawBlock(t *testing.T) {
+	asm := NewAssembler()
+	now := time.Now()
+	_ = asm.Ingest(LogEntry{
+		ContainerID: "c-sec",
+		Service:     "api",
+		Stream:      "stdout",
+		Timestamp:   now,
+		Message:     "INFO auth Bearer preSecretToken999",
+	})
+	_ = asm.Ingest(LogEntry{
+		ContainerID: "c-sec",
+		Service:     "api",
+		Stream:      "stderr",
+		Timestamp:   now,
+		Message:     "ERROR failed Authorization: Bearer secret123 GEMINI_API_KEY=AIzaSyFAKE12345678901234567890123",
+	})
+	events := asm.Flush()
+	if len(events) != 1 {
+		t.Fatalf("expected 1 event, got %d", len(events))
+	}
+	ev := events[0]
+	for _, secret := range []string{"secret123", "preSecretToken999", "AIzaSyFAKE12345678901234567890123"} {
+		if strings.Contains(ev.Headline, secret) || strings.Contains(ev.RawBlock, secret) || strings.Contains(strings.Join(ev.ContextLines, "\n"), secret) {
+			t.Fatalf("secret %q leaked into ErrorEvent: %+v", secret, ev)
+		}
+	}
+	if strings.Contains(ev.Headline, "[REDACTED]]") || strings.Contains(ev.RawBlock, "[REDACTED]]") {
+		t.Fatalf("double bracket [REDACTED]] leaked into ErrorEvent: %+v", ev)
+	}
+}
+
+func TestAssemblerFlushStaleUsesReceivedAtAgainstClockSkew(t *testing.T) {
+	asm := NewAssembler()
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	skewedContainerTS := now.Add(-5 * time.Second)
+
+	_ = asm.Ingest(LogEntry{
+		ContainerID: "c-skew",
+		Service:     "api",
+		Stream:      "stderr",
+		Timestamp:   skewedContainerTS,
+		ReceivedAt:  now,
+		Message:     "TypeError: delayed continuation",
+	})
+	if got := asm.FlushStale(now.Add(200*time.Millisecond), 600*time.Millisecond); len(got) != 0 {
+		t.Fatalf("expected no premature flush under WSL2 clock skew, got %+v", got)
+	}
+	if got := asm.FlushStale(now.Add(700*time.Millisecond), 600*time.Millisecond); len(got) != 1 {
+		t.Fatalf("expected stale flush after quiet window, got %d", len(got))
+	}
+}
+
+func TestAssemblerIgnoresStructuredJSONInfoAndWarnWithNullError(t *testing.T) {
+	asm := NewAssembler()
+	base := time.Now()
+
+	ignored := []string{
+		`{"level":"info","error":null,"msg":"ok"}`,
+		`{"level":"info","error":"","msg":"ok"}`,
+		`{"level":"debug","err":null,"msg":"trace"}`,
+		`{"level":"warn","msg":"cache warm miss"}`,
+	}
+	for i, line := range ignored {
+		_ = asm.Ingest(LogEntry{
+			ContainerID: "c-ign",
+			Service:     "gateway",
+			Stream:      "stdout",
+			Timestamp:   base.Add(time.Duration(i) * time.Millisecond),
+			Message:     line,
+		})
+	}
+	if evs := asm.Flush(); len(evs) != 0 {
+		t.Fatalf("expected 0 events for JSON info/debug/warn lines, got %d: %+v", len(evs), evs)
+	}
+
+	_ = asm.Ingest(LogEntry{ContainerID: "c-502", Service: "gateway", Stream: "stdout", Timestamp: base, Message: `{"level":"info","status":502,"msg":"bad gateway"}`})
+	_ = asm.Ingest(LogEntry{ContainerID: "c-err", Service: "gateway", Stream: "stdout", Timestamp: base, Message: `{"level":"error","msg":"upstream timeout"}`})
+	evs := asm.Flush()
+	if len(evs) != 2 {
+		t.Fatalf("expected 2 actionable JSON events (502 + error), got %d: %+v", len(evs), evs)
+	}
+	for _, ev := range evs {
+		if ev.Severity != SeverityError {
+			t.Fatalf("expected ERROR severity for %+v", ev)
+		}
+	}
+}

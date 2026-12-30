@@ -99,6 +99,43 @@ func TestScrubPreservesSafeText(t *testing.T) {
 	}
 }
 
+func TestScrubIdempotentAndNoDoubleBrackets(t *testing.T) {
+	cases := []struct {
+		input string
+		want  string
+	}{
+		{
+			input: "GEMINI_API_KEY=AIzaSyFAKECANARY12345678901234567890123",
+			want:  "GEMINI_API_KEY=[REDACTED]",
+		},
+		{
+			input: "OPENAI_API_KEY=sk-proj-1234567890abcdefghijklmnop",
+			want:  "OPENAI_API_KEY=[REDACTED]",
+		},
+		{
+			input: "GITHUB_TOKEN=ghp_1234567890abcdefghijklmnopqr",
+			want:  "GITHUB_TOKEN=[REDACTED]",
+		},
+		{
+			input: "GEMINI_API_KEY=AIzaSyFAKECANARY12345678901234567890123 dsn=postgres://admin:secretpass@db:5432/app",
+			want:  "GEMINI_API_KEY=[REDACTED] dsn=postgres://admin:[REDACTED]@db:5432/app",
+		},
+	}
+
+	for _, tc := range cases {
+		once := Scrub(tc.input)
+		if once != tc.want {
+			t.Fatalf("Scrub(%q)\n got: %q\nwant: %q", tc.input, once, tc.want)
+		}
+		if strings.Contains(once, "[REDACTED]]") {
+			t.Fatalf("Scrub produced double closing bracket in %q", once)
+		}
+		if twice := Scrub(once); twice != once {
+			t.Fatalf("Scrub is not idempotent:\n once: %q\ntwice: %q", once, twice)
+		}
+	}
+}
+
 func TestPolicyValidatePath(t *testing.T) {
 	root := t.TempDir()
 	pol, err := NewPolicy(root)

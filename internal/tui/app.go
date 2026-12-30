@@ -337,7 +337,7 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case flushTickMsg:
 		cmds := []tea.Cmd{flushTickCmd()}
 		if m.mode == modeCockpit && m.assembler != nil {
-			for _, ev := range m.assembler.FlushStale(time.Time(msg), 250*time.Millisecond) {
+			for _, ev := range m.assembler.FlushStale(time.Time(msg), 600*time.Millisecond) {
 				m.recordErrorEvent(ev, &cmds)
 			}
 		}
@@ -885,9 +885,10 @@ func (m *AppModel) shutdown() {
 
 func (m *AppModel) ingestLogLine(l docker.LogLine, cmds *[]tea.Cmd) {
 	m.linesSeen++
-	display := l.Message
+	cleanMsg := redact.Scrub(detect.StripANSI(l.Message))
+	display := cleanMsg
 	if l.Service != "" {
-		display = fmt.Sprintf("[%s] %s", l.Service, l.Message)
+		display = fmt.Sprintf("[%s] %s", l.Service, cleanMsg)
 	}
 	m.logRing.Push(display)
 
@@ -897,6 +898,7 @@ func (m *AppModel) ingestLogLine(l docker.LogLine, cmds *[]tea.Cmd) {
 		Service:       l.Service,
 		Stream:        l.Stream,
 		Timestamp:     l.Timestamp,
+		ReceivedAt:    time.Now(),
 		Message:       l.Message,
 	}); ev != nil {
 		m.recordErrorEvent(*ev, cmds)

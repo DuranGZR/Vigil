@@ -373,3 +373,43 @@ func TestFollowUpKeyDoesNotDuplicateQuestionToLLM(t *testing.T) {
 		t.Fatalf("expected 2 follow-up messages (user + assistant), got %d: %+v", got, m.incidents[0].FollowUps)
 	}
 }
+
+func TestIngestLogLineScrubsSecretsBeforeLogRingAndView(t *testing.T) {
+	m := NewAppModel(context.Background(), Options{
+		Config:   config.Default(),
+		Notifier: notify.NewDispatcher(false, false, nil),
+	})
+	m.width = 136
+	m.height = 36
+	_ = m.attachTarget(docker.Target{
+		Kind:       docker.TargetKindContainer,
+		Name:       "api",
+		Containers: []docker.ContainerInfo{{ID: "c1", Name: "api"}},
+	})
+
+	var cmds []tea.Cmd
+	m.ingestLogLine(docker.LogLine{
+		ContainerID: "c1",
+		Service:     "api",
+		Stream:      "stderr",
+		Timestamp:   time.Now(),
+		Message:     "\x1b[31mERROR\x1b[0m auth failed Authorization: Bearer LIVE_CANARY_BEARER GEMINI_API_KEY=AIzaSyLIVECANARY12345678901234567890",
+	}, &cmds)
+	for _, ev := range m.assembler.Flush() {
+		m.recordErrorEvent(ev, &cmds)
+	}
+
+	ringText := strings.Join(m.logRing.Snapshot(), "\n")
+	viewText := m.View()
+	for _, secret := range []string{"LIVE_CANARY_BEARER", "AIzaSyLIVECANARY12345678901234567890"} {
+		if strings.Contains(ringText, secret) {
+			t.Fatalf("secret %q leaked into logRing: %q", secret, ringText)
+		}
+		if strings.Contains(viewText, secret) {
+			t.Fatalf("secret %q leaked into rendered TUI View()", secret)
+		}
+	}
+	if strings.Contains(ringText, "[REDACTED]]") || strings.Contains(viewText, "[REDACTED]]") {
+		t.Fatalf("double bracket [REDACTED]] found in logRing/View")
+	}
+}
