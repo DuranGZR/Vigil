@@ -30,11 +30,42 @@
 html {
   background: var(--bg);
   color: var(--ink);
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: #27272a transparent;
   font-family: var(--font-sans);
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: clip;
+}
+
+/* Ultra-sleek Obsidian scrollbars everywhere */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #27272a transparent;
+}
+::-webkit-scrollbar {
+  width: 5px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #52525b;
+}
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 html, body {
@@ -384,20 +415,6 @@ kbd {
   max-width: 900px;
   margin: 0 auto;
   text-align: center;
-}
-.hero-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-  border: 1px solid var(--line);
-  padding: 6px 12px;
-  margin-bottom: 28px;
-  background: rgba(13, 13, 16, 0.9);
 }
 .dot-emerald {
   width: 6px;
@@ -1351,14 +1368,22 @@ kbd {
   background: var(--terminal);
   padding: 10px 12px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--ink);
   white-space: pre;
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   word-break: normal;
   flex: 1;
 }
+.qs-code::-webkit-scrollbar { height: 3px; }
+.qs-code::-webkit-scrollbar-thumb { background: #23232a; }
+.install-row code::-webkit-scrollbar,
+.diag-code::-webkit-scrollbar,
+.diag-pre::-webkit-scrollbar { height: 3px; width: 3px; }
+.install-row code::-webkit-scrollbar-thumb,
+.diag-code::-webkit-scrollbar-thumb,
+.diag-pre::-webkit-scrollbar-thumb { background: #23232a; }
 
 .kb-wrap {
   display: grid;
@@ -1478,8 +1503,6 @@ kbd {
   .lang-switch button { padding: 0 7px; }
   .page-shell, .footer { border-left: none; border-right: none; width: 100%; max-width: 100%; overflow-x: hidden; }
   .hero { padding: 36px 14px 36px; }
-  .hero-meta { max-width: 100%; font-size: 9px; letter-spacing: 0.05em; padding: 6px 10px; display: block; text-align: center; line-height: 1.5; }
-  .hero-meta .dot-emerald { vertical-align: middle; margin-right: 6px; }
   .ba-after-inner { grid-template-columns: 1fr; gap: 12px; }
   .section { padding: 44px 14px; }
   .hero-title { font-size: 2.45rem; line-height: 1.0; }
