@@ -80,6 +80,7 @@
       "qs3.num": "STEP 03",
       "qs1.title": "Install Binary",
       "qs2.title": "Set Key Once Globally",
+      "qs2.note": "Free key at <a href=\"https://aistudio.google.com/apikey\" target=\"_blank\" rel=\"noopener\">aistudio.google.com/apikey</a> · or keyless Ollama.",
       "qs3.title": "Attach & Watch",
       "foot.top": "Back to top ↑"
     },
@@ -163,6 +164,7 @@
       "qs3.num": "ADIM 03",
       "qs1.title": "İkili Dosyayı Kur",
       "qs2.title": "Anahtarı Global Kaydet",
+      "qs2.note": "Ücretsiz anahtar: <a href=\"https://aistudio.google.com/apikey\" target=\"_blank\" rel=\"noopener\">aistudio.google.com/apikey</a> · veya anahtarsız Ollama.",
       "qs3.title": "Bağlan & İzle",
       "foot.top": "Yukarı çık ↑"
     }

@@ -1389,6 +1389,23 @@ kbd {
 }
 .qs-code::-webkit-scrollbar { height: 3px; }
 .qs-code::-webkit-scrollbar-thumb { background: #23232a; }
+.qs-note {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-3);
+  line-height: 1.5;
+}
+.qs-note a {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--line-strong);
+  transition: color 150ms ease, text-decoration-color 150ms ease;
+}
+.qs-note a:hover {
+  color: var(--ink);
+  text-decoration-color: var(--ink-2);
+}
 .install-row code::-webkit-scrollbar,
 .diag-code::-webkit-scrollbar,
 .diag-pre::-webkit-scrollbar { height: 3px; width: 3px; }

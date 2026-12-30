@@ -185,7 +185,7 @@ go build -o bin/vigil.exe ./cmd/vigil   # or: make build
 
 `vigil` reads environment variables in order without overwriting existing values: **process env** → **`.env`** → **`%APPDATA%\vigil\.env`** (Windows) or **`~/.vigil/.env`**.
 
-**Gemini AI Studio (default):**
+**Gemini AI Studio (default):** Get a free key at [Google AI Studio (`aistudio.google.com/apikey`)](https://aistudio.google.com/apikey) — or skip keys altogether with local Ollama.
 
 ```env
 GEMINI_API_KEY=AIza...
