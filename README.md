@@ -27,7 +27,7 @@
 
 <img src="docs/assets/demo.gif" alt="vigil live Docker log watchdog &amp; read-only AI detective demo" width="960" />
 <br />
-<sub>Live TUI capture: <b>0 tokens idle</b> → <code>TypeError ×4</code> dedup → read-only root cause → <code>[p]</code> preview → <code>[y]</code> copy AI Fix Prompt.</sub>
+<sub>Live TUI capture: <b>Container Picker</b> → <b>0 tokens idle</b> → <code>TypeError ×4</code> dedup → read-only root cause → <code>[p]</code> preview → <code>[y]</code> copy AI Fix Prompt.</sub>
 
 </div>
 
@@ -109,7 +109,7 @@ refactor in git_diff removed the empty-cart guard.
       Direct Docker SDK stream, ANSI stripping, TTY &amp; mux demux, instant <code>CloseOnCancel</code>, fixed ring buffer.
     </td>
     <td width="50%" valign="top">
-      <strong>Level 2 Read-Only Detective</strong><br />
+      <strong>Read-Only AI Diagnostic Agent</strong><br />
       Bounded 5-step tool calling across host files, <code>git diff</code>, sibling logs, and container state with WSL2 mount translation.
     </td>
   </tr>
@@ -143,7 +143,7 @@ refactor in git_diff removed the empty-cart guard.
 flowchart LR
     D["Docker Engine SDK"] --> W["Watchdog (0 tokens)"]
     W --> A["Detect, Dedup & Sparkline"]
-    A --> I["Level 2 Detective (5 Read-Only Tools)"]
+    A --> I["Read-Only AI Agent (5 Tools)"]
     I --> R["Secret Redaction & Policy"]
     R --> O["[y] Fix Prompt · Toast · .vigil/history"]
 ```
@@ -159,12 +159,12 @@ internal/docker/     Official Docker SDK wrapper, compose grouping, WSL2 mount t
 internal/detect/     ANSI stripping, stacktrace assembler, SHA-256 dedup, cooldown, circuit breaker, .vigilignore, sparkline
 internal/tools/      Read-only detective tools (scoped fs, git diff, sibling docker logs, inspect with CPU/RAM)
 internal/llm/        Provider-agnostic OpenAI-compatible client (Gemini / Ollama / OpenAI / OpenRouter)
-internal/agent/      Level 2 tool-calling investigator loop, follow-up Q&A & Markdown Fix Prompt builders
+internal/agent/      Read-only tool-calling AI agent loop, follow-up Q&A & Markdown Fix Prompt builders
 internal/history/    Redacted Markdown diagnosis persistence under .vigil/history/
 internal/notify/     Fail-open Windows WinRT Toast, hidden-window UTF-8 clipboard, terminal bell & mute toggle
 internal/tui/        Obsidian Minimal Bubble Tea + Lipgloss cockpit (picker, 2-panel live view, prompt preview, filter)
 web/                 Bilingual (EN/TR) Swiss Editorial Blueprint showcase site (GitHub Pages ready)
-docs/assets/         Custom SVG banner and verified TUI screenshots
+docs/assets/         Custom SVG banner, live TUI demo GIF, and verified screenshots
 ```
 
 </details>

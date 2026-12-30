@@ -59,7 +59,6 @@
       "demo.afterDiag": "● DIAGNOSED · 3 READ-ONLY TOOLS · 685 TOKENS",
       "demo.afterHint": "→ Press [y] to paste the full Markdown prompt into Cursor / Claude Code / Codex",
       "player.title": "WALKTHROUGH · REAL VIGIL TUI VIDEO",
-      "player.toastTitle": "Windows Toast Notification",
       "jump.launch": "0:00 Launch",
       "jump.picker": "0:04 Picker",
       "jump.watch": "0:08 Watch",
@@ -128,7 +127,7 @@
       "tui.kFollow": "ek soru",
       "tui.kFilter": "filtrele",
       "tui.readOnly": "salt-okunur AI araçları · gizli anahtar maskeleme aktif",
-      "story.eyebrow": "kayıtlı anlatım",
+      "story.eyebrow": "adım adım akış",
       "story.title": "Çökmeden <em>çözüm prompt'una</em> dört sessiz adım.",
       "ch1.idx": "01 / 04 — İZLE",
       "ch1.title": "Sessizlik <em>sıfır token</em> harcar.",
@@ -159,7 +158,6 @@
       "demo.afterDiag": "● TEŞHİS EDİLDİ · 3 SALT-OKUNUR ARAÇ · 685 TOKEN",
       "demo.afterHint": "→ [y] ile tam Markdown prompt'u Cursor / Claude Code / Codex'e yapıştır",
       "player.title": "DEMO · GERÇEK VIGIL TUI VİDEOSU",
-      "player.toastTitle": "Windows Toast Bildirimi",
       "jump.launch": "0:00 Başlat",
       "jump.picker": "0:04 Seçim",
       "jump.watch": "0:08 İzleme",
@@ -300,18 +298,18 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   ];
 
   const KEYS = [
-    { k: "y", lbl: "copy full", en: ["Copy Full AI Fix Prompt", "Copies a redacted Markdown bundle with root cause, highlighted code snippet, git diff hint, context logs, and verification command.", "Cursor · Claude Code · Antigravity · Codex · OpenCode"], tr: ["Tam AI Fix Prompt Kopyala", "Kök neden, vurgulanan kod parçası, git diff ipucu, bağlam logları ve doğrulama komutunu içeren maskelenmiş Markdown paketini kopyalar.", "Cursor · Claude Code · Antigravity · Codex · OpenCode"] },
-    { k: "Y", lbl: "compact", en: ["Copy Compact Prompt", "Copies a crisp 4-line summary prompt when you already have the file open in your editor.", "Shift+y → 4-line minimal prompt"], tr: ["Kısa Prompt Kopyala", "Dosya zaten editörde açıksa 4 satırlık özet çözüm prompt'unu panoya alır.", "Shift+y → 4 satırlık özet prompt"] },
-    { k: "p", lbl: "preview", en: ["Toggle Prompt Preview", "Opens the full scrollable AI Fix Prompt inside the right panel with clean word-boundary wrapping.", "↑/↓ scroll · Esc close"], tr: ["Prompt Önizlemeyi Aç", "Tam AI Fix Prompt'u sağ panelde kelime sınırlarından temiz kırılmış şekilde kaydırılabilir açar.", "↑/↓ kaydır · Esc kapat"] },
-    { k: "?", lbl: "follow-up", en: ["Ask Follow-Up Question", "Opens an inline prompt to ask deeper questions about the selected incident using the same context.", "Example: Could this affect guest checkout?"], tr: ["Ek Soru Sor", "Seçili hata hakkında aynı bağlamı kullanarak anında ek soru sormanı sağlar.", "Örnek: Bu misafir sepetini de etkiler mi?"] },
-    { k: "/", lbl: "filter", en: ["Live Incident Filter", "Filters incidents by service, error headline, or source file path in real time.", "Esc clears active filter"], tr: ["Canlı Hata Filtresi", "Hataları servis adı, mesaj veya dosya yoluna göre anlık olarak filtreler.", "Esc aktif filtreyi temizler"] },
-    { k: "i", lbl: "ignore", en: ["Ignore Signature", "Writes the selected error fingerprint to .vigilignore so noisy dev warnings stay silent across restarts.", "Supports sig:, re:, and substring rules"], tr: ["İmzayı Yoksay", "Seçili hata parmak izini .vigilignore dosyasına ekler; gürültülü uyarılar kalıcı olarak susar.", "sig:, re: ve düz metin kuralları desteklenir"] },
-    { k: "h", lbl: "history", en: ["Scan Last 5 Minutes", "Pulls the last 5 minutes of container logs when you attached vigil after a crash already happened.", "vigil history --src . lists saved reports"], tr: ["Son 5 Dakikayı Tara", "vigil'i hata olduktan sonra açtıysan son 5 dakikalık logları geriye dönük tarar.", "vigil history --src . kayıtlı raporları listeler"] },
-    { k: "a", lbl: "re-run", en: ["Force Re-Analyze", "Bypasses the 60s cooldown and circuit breaker to run a fresh AI investigation on the selected error.", "Useful after toggling env or source files"], tr: ["Yeniden Analiz Et", "60sn cooldown ve limiti atlayarak seçili hata üzerinde taze bir AI incelemesi başlatır.", "Kod veya ayar değiştirdikten sonra faydalı"] },
-    { k: "R", lbl: "restart", en: ["Restart Container", "Prompts y/n confirmation, then cleanly restarts the selected service container via Docker SDK. Disabled under --read-only.", "Shift+r → safe y/n confirm · --read-only disables"], tr: ["Container Yeniden Başlat", "y/n onayı aldıktan sonra seçili servis container'ını Docker SDK ile temizce yeniden başlatır. --read-only modunda devre dışıdır.", "Shift+r → güvenli y/n onayı · --read-only kapatır"] },
-    { k: "c", lbl: "switch", en: ["Switch Target", "Cancels the current log stream immediately via CloseOnCancel and returns to the Compose picker.", "Zero leaked goroutines or stale state"], tr: ["Hedef Değiştir", "CloseOnCancel ile mevcut log akışını anında keser ve Compose seçim ekranına döner.", "Sıfır sızıntı · oturum yalıtımlı"] },
-    { k: "m", lbl: "mute", en: ["Mute Notifications", "Toggles desktop Toast notifications and terminal bell without stopping live log watching.", "Visual status stays active in TUI"], tr: ["Bildirimleri Sustur", "Canlı log izlemeyi durdurmadan masaüstü Toast ve terminal zilini açıp kapatır.", "TUI içinde görsel durum devam eder"] },
-    { k: "q", lbl: "quit", en: ["Clean Exit", "Stops all watchers gracefully and returns you to your shell. Reports stay safe under .vigil/history/.", "Ctrl+C supported everywhere"], tr: ["Temiz Çıkış", "Tüm izleyicileri güvenli biçimde durdurur. Raporlar .vigil/history/ altında saklı kalır.", "Her ekranda Ctrl+C desteklenir"] }
+    { k: "y", lbl: "copy full", lblTr: "kopyala", en: ["Copy Full AI Fix Prompt", "Copies a redacted Markdown bundle with root cause, highlighted code snippet, git diff hint, context logs, and verification command.", "Cursor · Claude Code · Antigravity · Codex · OpenCode"], tr: ["Tam AI Fix Prompt Kopyala", "Kök neden, vurgulanan kod parçası, git diff ipucu, bağlam logları ve doğrulama komutunu içeren maskelenmiş Markdown paketini kopyalar.", "Cursor · Claude Code · Antigravity · Codex · OpenCode"] },
+    { k: "Y", lbl: "compact", lblTr: "kısa", en: ["Copy Compact Prompt", "Copies a crisp 4-line summary prompt when you already have the file open in your editor.", "Shift+y → 4-line minimal prompt"], tr: ["Kısa Prompt Kopyala", "Dosya zaten editörde açıksa 4 satırlık özet çözüm prompt'unu panoya alır.", "Shift+y → 4 satırlık özet prompt"] },
+    { k: "p", lbl: "preview", lblTr: "önizle", en: ["Toggle Prompt Preview", "Opens the full scrollable AI Fix Prompt inside the right panel with clean word-boundary wrapping.", "↑/↓ scroll · Esc close"], tr: ["Prompt Önizlemeyi Aç", "Tam AI Fix Prompt'u sağ panelde kelime sınırlarından temiz kırılmış şekilde kaydırılabilir açar.", "↑/↓ kaydır · Esc kapat"] },
+    { k: "?", lbl: "follow-up", lblTr: "ek soru", en: ["Ask Follow-Up Question", "Opens an inline prompt to ask deeper questions about the selected incident using the same context.", "Example: Could this affect guest checkout?"], tr: ["Ek Soru Sor", "Seçili hata hakkında aynı bağlamı kullanarak anında ek soru sormanı sağlar.", "Örnek: Bu misafir sepetini de etkiler mi?"] },
+    { k: "/", lbl: "filter", lblTr: "filtre", en: ["Live Incident Filter", "Filters incidents by service, error headline, or source file path in real time.", "Esc clears active filter"], tr: ["Canlı Hata Filtresi", "Hataları servis adı, mesaj veya dosya yoluna göre anlık olarak filtreler.", "Esc aktif filtreyi temizler"] },
+    { k: "i", lbl: "ignore", lblTr: "yoksay", en: ["Ignore Signature", "Writes the selected error fingerprint to .vigilignore so noisy dev warnings stay silent across restarts.", "Supports sig:, re:, and substring rules"], tr: ["İmzayı Yoksay", "Seçili hata parmak izini .vigilignore dosyasına ekler; gürültülü uyarılar kalıcı olarak susar.", "sig:, re: ve düz metin kuralları desteklenir"] },
+    { k: "h", lbl: "history", lblTr: "5dk tara", en: ["Scan Last 5 Minutes", "Pulls the last 5 minutes of container logs when you attached vigil after a crash already happened.", "vigil history --src . lists saved reports"], tr: ["Son 5 Dakikayı Tara", "vigil'i hata olduktan sonra açtıysan son 5 dakikalık logları geriye dönük tarar.", "vigil history --src . kayıtlı raporları listeler"] },
+    { k: "a", lbl: "re-run", lblTr: "tekrar", en: ["Force Re-Analyze", "Bypasses the 60s cooldown and circuit breaker to run a fresh AI investigation on the selected error.", "Useful after toggling env or source files"], tr: ["Yeniden Analiz Et", "60sn cooldown ve limiti atlayarak seçili hata üzerinde taze bir AI incelemesi başlatır.", "Kod veya ayar değiştirdikten sonra faydalı"] },
+    { k: "R", lbl: "restart", lblTr: "yeniden", en: ["Restart Container", "Prompts y/n confirmation, then cleanly restarts the selected service container via Docker SDK. Disabled under --read-only.", "Shift+r → safe y/n confirm · --read-only disables"], tr: ["Container Yeniden Başlat", "y/n onayı aldıktan sonra seçili servis container'ını Docker SDK ile temizce yeniden başlatır. --read-only modunda devre dışıdır.", "Shift+r → güvenli y/n onayı · --read-only kapatır"] },
+    { k: "c", lbl: "switch", lblTr: "değiştir", en: ["Switch Target", "Cancels the current log stream immediately via CloseOnCancel and returns to the Compose picker.", "Zero leaked goroutines or stale state"], tr: ["Hedef Değiştir", "CloseOnCancel ile mevcut log akışını anında keser ve Compose seçim ekranına döner.", "Sıfır sızıntı · oturum yalıtımlı"] },
+    { k: "m", lbl: "mute", lblTr: "sustur", en: ["Mute Notifications", "Toggles desktop Toast notifications and terminal bell without stopping live log watching.", "Visual status stays active in TUI"], tr: ["Bildirimleri Sustur", "Canlı log izlemeyi durdurmadan masaüstü Toast ve terminal zilini açıp kapatır.", "TUI içinde görsel durum devam eder"] },
+    { k: "q", lbl: "quit", lblTr: "çıkış", en: ["Clean Exit", "Stops all watchers gracefully and returns you to your shell. Reports stay safe under .vigil/history/.", "Ctrl+C supported everywhere"], tr: ["Temiz Çıkış", "Tüm izleyicileri güvenli biçimde durdurur. Raporlar .vigil/history/ altında saklı kalır.", "Her ekranda Ctrl+C desteklenir"] }
   ];
 
   const INSTALL_CMDS = {
@@ -369,6 +367,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     });
     stageLabel.textContent = stageLabels[lang][currentStep];
     renderCockpit();
+    renderKeyBoard();
     renderKeyDetail(activeKey);
     updateWalkthroughCaption(playerTime);
     updateRedactToggleText();
@@ -700,7 +699,11 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
         <div class="inc-headline">${inc.headline}</div>
         <div class="inc-loc">${inc.loc}</div>
       </button>
-    `).join("") || `<div style="padding:18px 13px;color:#6b6b76;font-size:11px;">No incidents match "${filterQuery}"</div>`;
+    `).join("") || `<div style="padding:18px 13px;color:#6b6b76;font-size:11px;">${
+      lang === "tr"
+        ? `"${escapeHTML(filterQuery)}" ile eşleşen hata yok`
+        : `No incidents match "${escapeHTML(filterQuery)}"`
+    }</div>`;
 
     incContainer.querySelectorAll(".inc-item").forEach((el) => {
       el.addEventListener("click", () => {
@@ -729,8 +732,8 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     const fu = followUpOpen ? `
       <div class="tui-followup">
         <div class="diag-heading" style="margin-top:0;">${lang === "tr" ? "EK SORU" : "FOLLOW-UP"}</div>
-        <div class="qa"><strong>${lang === "tr" ? "sen" : "you"}</strong>Could this hit guest checkout?</div>
-        <div class="qa"><strong>vigil</strong>Yes — optional chaining at orders.ts:42 fixes both guest and promo-less carts.</div>
+        <div class="qa"><strong>${lang === "tr" ? "sen" : "you"}</strong>${lang === "tr" ? "Bu misafir sepetini de etkiler mi?" : "Could this hit guest checkout?"}</div>
+        <div class="qa"><strong>vigil</strong>${lang === "tr" ? "Evet — orders.ts:42 satırındaki optional chaining hem misafir hem promosyonsuz sepetleri korur." : "Yes — optional chaining at orders.ts:42 fixes both guest and promo-less carts."}</div>
       </div>` : "";
     diagBody.innerHTML = `
       <div class="diag-heading">${lang === "tr" ? "ÖZET" : "SUMMARY"}</div>
@@ -931,7 +934,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   }
 
   function videoDuration() {
-    return demoVideo && Number.isFinite(demoVideo.duration) && demoVideo.duration > 0 ? demoVideo.duration : 29.05;
+    return demoVideo && Number.isFinite(demoVideo.duration) && demoVideo.duration > 0 ? demoVideo.duration : 31.83;
   }
 
   function updateWalkthroughCaption(t) {
@@ -1134,12 +1137,12 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     kbGrid.innerHTML = primary.map((item) => `
       <button type="button" class="keycap ${item.k === activeKey ? "active" : ""}" data-k="${item.k}">
         <span class="k">${item.k}</span>
-        <span class="lbl">${item.lbl}</span>
+        <span class="lbl">${lang === "tr" ? item.lblTr : item.lbl}</span>
       </button>
     `).join("");
     kbSecondary.innerHTML = secondary.map((item) => `
       <button type="button" class="${item.k === activeKey ? "active" : ""}" data-k="${item.k}">
-        <strong>${item.k}</strong><span>${item.lbl}</span>
+        <strong>${item.k}</strong><span>${lang === "tr" ? item.lblTr : item.lbl}</span>
       </button>
     `).join("");
     document.querySelectorAll("#kbGrid .keycap, #kbSecondary button").forEach((btn) => {

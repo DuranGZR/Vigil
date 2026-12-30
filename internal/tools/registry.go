@@ -78,7 +78,7 @@ func (r *Registry) Execute(ctx context.Context, name string, args json.RawMessag
 	return scrubbed, nil
 }
 
-// Options configures the default Level 2 read-only detective toolset.
+// Options configures the default read-only detective toolset.
 type Options struct {
 	SourceRoot string
 	Mounts     []docker.Mount

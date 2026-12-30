@@ -45,7 +45,7 @@ type Diagnosis struct {
 	RawFallback   string
 }
 
-// Config configures the Level 2 detective Investigator.
+// Config configures the read-only AI detective Investigator.
 type Config struct {
 	Model          string
 	MaxSteps       int
@@ -88,7 +88,7 @@ type diagnosisJSON struct {
 	FixPrompt    string   `json:"fix_prompt"`
 }
 
-// Investigate runs a bounded Level 2 detective loop for a detected Docker ErrorEvent.
+// Investigate runs a bounded read-only tool-calling loop for a detected Docker ErrorEvent.
 func (inv *Investigator) Investigate(ctx context.Context, ev detect.ErrorEvent) (Diagnosis, error) {
 	if inv.provider == nil {
 		return Diagnosis{}, fmt.Errorf("LLM provider is not configured")
