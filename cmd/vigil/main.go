@@ -198,7 +198,7 @@ func runCockpit(flags cliFlags) error {
 		ReadOnly:      flags.readOnly,
 	})
 
-	prog := tea.NewProgram(model, tea.WithAltScreen())
+	prog := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	_, err = prog.Run()
 	return err
 }

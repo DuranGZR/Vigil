@@ -28,6 +28,33 @@ const (
 	modeCockpit
 )
 
+type paneKind int
+
+const (
+	paneIncidents paneKind = iota
+	paneStream
+	paneDiagnosis
+)
+
+func (p paneKind) label() string {
+	switch p {
+	case paneStream:
+		return "STREAM"
+	case paneDiagnosis:
+		return "DIAGNOSIS"
+	default:
+		return "INCIDENTS"
+	}
+}
+
+type dragMode int
+
+const (
+	dragNone dragMode = iota
+	dragVertical
+	dragHorizontal
+)
+
 // IncidentState describes the investigation lifecycle of a detected error event.
 type IncidentState int
 
@@ -127,6 +154,17 @@ type AppModel struct {
 	flashMsg   string
 	flashIsErr bool
 	flashUntil time.Time
+
+	focusedPane   paneKind
+	zoomed        bool
+	leftSplitPct  int
+	incSplitPct   int
+	dragging      dragMode
+	incHScroll    int
+	streamScroll  int
+	streamHScroll int
+	diagScroll    int
+	diagHScroll   int
 }
 
 // Internal Bubble Tea messages.
@@ -250,6 +288,8 @@ func NewAppModel(parentCtx context.Context, opts Options) *AppModel {
 		statsByID:     make(map[string]docker.ContainerStats),
 		followUpInput: ti,
 		filterInput:   fi,
+		leftSplitPct:  38,
+		incSplitPct:   56,
 	}
 }
 
@@ -495,6 +535,9 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case tea.MouseMsg:
+		return m.handleMouse(msg)
+
 	case tea.KeyMsg:
 		if m.confirmRestartTarget != "" {
 			return m.handleRestartConfirmKey(msg)
@@ -553,10 +596,45 @@ func (m *AppModel) handleCockpitKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "q", "ctrl+c":
 		m.shutdown()
 		return m, tea.Quit
+	case "tab":
+		m.focusedPane = (m.focusedPane + 1) % 3
+		return m, nil
+	case "shift+tab":
+		m.focusedPane = (m.focusedPane + 2) % 3
+		return m, nil
+	case "z":
+		m.zoomed = !m.zoomed
+		if m.zoomed {
+			return m, m.setFlash("zoomed "+m.focusedPane.label()+" (z/esc restore)", false)
+		}
+		return m, m.setFlash("split view restored", false)
+	case "=", "0":
+		m.leftSplitPct = 38
+		m.incSplitPct = 56
+		m.incHScroll = 0
+		m.streamHScroll = 0
+		m.diagHScroll = 0
+		m.syncInputWidths()
+		return m, m.setFlash("layout reset", false)
+	case "left":
+		m.panFocused(-1)
+		return m, nil
+	case "right":
+		m.panFocused(1)
+		return m, nil
 	case "up", "k":
-		m.moveSelection(-1)
+		m.scrollFocused(-1)
 	case "down", "j":
-		m.moveSelection(1)
+		m.scrollFocused(1)
+	case "pgup":
+		m.scrollFocusedPage(-1)
+	case "pgdown":
+		m.scrollFocusedPage(1)
+	case "end", "G":
+		if m.focusedPane == paneStream {
+			m.streamScroll = 0
+			return m, m.setFlash("stream live", false)
+		}
 	case "m":
 		if m.notifier != nil {
 			muted := m.notifier.ToggleMute()
@@ -579,6 +657,8 @@ func (m *AppModel) handleCockpitKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.promptPreviewOpen = true
 		m.promptScroll = 0
+		m.diagHScroll = 0
+		m.focusedPane = paneDiagnosis
 		return m, nil
 	case "a":
 		return m, m.reanalyzeSelectedCmd()
@@ -594,6 +674,10 @@ func (m *AppModel) handleCockpitKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "R":
 		return m, m.requestRestartCmd()
 	case "esc":
+		if m.zoomed {
+			m.zoomed = false
+			return m, nil
+		}
 		if m.filterQuery != "" {
 			m.filterQuery = ""
 			m.filterInput.SetValue("")
@@ -604,6 +688,7 @@ func (m *AppModel) handleCockpitKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.setFlash("No incident selected for follow-up", true)
 		}
 		m.followUpOpen = true
+		m.focusedPane = paneDiagnosis
 		m.followUpInput.Focus()
 		return m, textinput.Blink
 	}
@@ -745,7 +830,11 @@ func (m *AppModel) moveSelection(delta int) {
 	if nextPos >= len(visible) {
 		nextPos = len(visible) - 1
 	}
-	m.selectedIdx = visible[nextPos]
+	if m.selectedIdx != visible[nextPos] {
+		m.selectedIdx = visible[nextPos]
+		m.diagScroll = 0
+		m.diagHScroll = 0
+	}
 }
 
 func (m *AppModel) ensureValidSelection() {
@@ -760,6 +849,293 @@ func (m *AppModel) ensureValidSelection() {
 		}
 	}
 	m.selectedIdx = visible[0]
+	m.diagScroll = 0
+	m.diagHScroll = 0
+}
+
+func (m *AppModel) scrollStream(deltaUp int) {
+	next := m.streamScroll + deltaUp
+	if next < 0 {
+		next = 0
+	}
+	maxLen := m.streamMaxScroll()
+	if next > maxLen {
+		next = maxLen
+	}
+	m.streamScroll = next
+}
+
+func (m *AppModel) streamMaxScroll() int {
+	if m.logRing == nil {
+		return 0
+	}
+	lay := computeCockpitLayout(m)
+	panelH := lay.logOuterH
+	if m.zoomed {
+		panelH = lay.bodyH
+	}
+	innerH := panelH - 2
+	avail := innerH - 2
+	if avail < 1 {
+		avail = 1
+	}
+	total := len(m.filteredLogLines())
+	if total <= avail {
+		return 0
+	}
+	return total - avail
+}
+
+func (m *AppModel) scrollDiagnosis(deltaDown int) {
+	next := m.diagScroll + deltaDown
+	if next < 0 {
+		next = 0
+	}
+	m.diagScroll = next
+}
+
+func (m *AppModel) panPane(p paneKind, dir int) {
+	switch p {
+	case paneIncidents:
+		next := m.incHScroll + dir*4
+		if next < 0 {
+			next = 0
+		}
+		m.incHScroll = next
+	case paneStream:
+		next := m.streamHScroll + dir*6
+		if next < 0 {
+			next = 0
+		}
+		m.streamHScroll = next
+	case paneDiagnosis:
+		next := m.diagHScroll + dir*6
+		if next < 0 {
+			next = 0
+		}
+		m.diagHScroll = next
+	}
+}
+
+func (m *AppModel) panFocused(dir int) {
+	m.panPane(m.focusedPane, dir)
+}
+
+func (m *AppModel) scrollFocused(dirDown int) {
+	switch m.focusedPane {
+	case paneIncidents:
+		m.moveSelection(dirDown)
+	case paneStream:
+		m.scrollStream(-dirDown)
+	case paneDiagnosis:
+		m.scrollDiagnosis(dirDown)
+	}
+}
+
+func (m *AppModel) scrollFocusedPage(dirDown int) {
+	switch m.focusedPane {
+	case paneIncidents:
+		m.moveSelection(dirDown * 5)
+	case paneStream:
+		m.scrollStream(-dirDown * 10)
+	case paneDiagnosis:
+		m.scrollDiagnosis(dirDown * 10)
+	}
+}
+
+func (m *AppModel) syncInputWidths() {
+	lay := computeCockpitLayout(m)
+	if rw := lay.rightOuterW - 6; rw > 20 {
+		m.followUpInput.Width = rw
+	}
+	if fw := lay.leftOuterW - 6; fw > 16 {
+		m.filterInput.Width = fw
+	}
+}
+
+func (m *AppModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if m.mode == modePicker {
+		return m.handlePickerMouse(msg)
+	}
+	lay := computeCockpitLayout(m)
+
+	if msg.Action == tea.MouseActionRelease {
+		m.dragging = dragNone
+		return m, nil
+	}
+
+	if msg.Action == tea.MouseActionMotion {
+		switch m.dragging {
+		case dragVertical:
+			if lay.w > 0 {
+				m.leftSplitPct = clampInt(msg.X*100/lay.w, 22, 75)
+				m.syncInputWidths()
+			}
+		case dragHorizontal:
+			if lay.bodyH > 0 {
+				m.incSplitPct = clampInt((msg.Y-1)*100/lay.bodyH, 20, 80)
+			}
+		}
+		return m, nil
+	}
+
+	if msg.Action != tea.MouseActionPress {
+		return m, nil
+	}
+
+	// Mouse wheel: vertical or horizontal (Shift+Wheel / WheelLeft / WheelRight).
+	switch msg.Button {
+	case tea.MouseButtonWheelUp, tea.MouseButtonWheelDown, tea.MouseButtonWheelLeft, tea.MouseButtonWheelRight:
+		hovered := lay.paneAt(msg.X, msg.Y)
+		dir := 1
+		if msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelLeft {
+			dir = -1
+		}
+		isHoriz := msg.Shift || msg.Button == tea.MouseButtonWheelLeft || msg.Button == tea.MouseButtonWheelRight
+		if m.promptPreviewOpen && (hovered == paneDiagnosis || m.zoomed) {
+			if isHoriz {
+				m.panPane(paneDiagnosis, dir)
+			} else {
+				next := m.promptScroll + dir*3
+				if next < 0 {
+					next = 0
+				}
+				m.promptScroll = next
+			}
+			return m, nil
+		}
+		if isHoriz {
+			m.panPane(hovered, dir)
+			return m, nil
+		}
+		switch hovered {
+		case paneIncidents:
+			m.moveSelection(dir)
+		case paneStream:
+			m.scrollStream(-dir * 3)
+		case paneDiagnosis:
+			m.scrollDiagnosis(dir * 3)
+		}
+		return m, nil
+	}
+
+	if msg.Button != tea.MouseButtonLeft {
+		return m, nil
+	}
+
+	// Left-click drag hitboxes on the vertical and horizontal split borders.
+	if !m.zoomed && msg.Y >= 1 && msg.Y < lay.h-1 {
+		if msg.X >= lay.leftOuterW-1 && msg.X <= lay.leftOuterW {
+			m.dragging = dragVertical
+			return m, nil
+		}
+		if msg.X >= 0 && msg.X < lay.leftOuterW && msg.Y >= 1+lay.incOuterH-1 && msg.Y <= 1+lay.incOuterH {
+			m.dragging = dragHorizontal
+			return m, nil
+		}
+	}
+
+	hovered := lay.paneAt(msg.X, msg.Y)
+	m.focusedPane = hovered
+
+	// Click directly on an incident row to select it.
+	if hovered == paneIncidents && !m.filterOpen {
+		visible := m.filteredIncidentIndices()
+		if len(visible) > 0 {
+			innerH := lay.incOuterH - 2
+			if m.zoomed {
+				innerH = lay.bodyH - 2
+			}
+			relY := msg.Y - 4 // header(1) + border(1) + "INCIDENTS"(1) + blank(1)
+			if relY >= 0 {
+				rowOffset := relY / 4
+				start := incidentWindowStart(visible, m.selectedIdx, innerH, false)
+				pos := start + rowOffset
+				if pos >= 0 && pos < len(visible) && m.selectedIdx != visible[pos] {
+					m.selectedIdx = visible[pos]
+					m.diagScroll = 0
+					m.diagHScroll = 0
+				}
+			}
+		}
+	}
+	return m, nil
+}
+
+func (m *AppModel) handlePickerMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if msg.Action != tea.MouseActionPress {
+		return m, nil
+	}
+	switch msg.Button {
+	case tea.MouseButtonWheelUp:
+		if m.pickerIdx > 0 {
+			m.pickerIdx--
+		}
+	case tea.MouseButtonWheelDown:
+		if m.pickerIdx < len(m.targets)-1 {
+			m.pickerIdx++
+		}
+	case tea.MouseButtonLeft:
+		if len(m.targets) == 0 {
+			return m, nil
+		}
+		w, h := m.width, m.height
+		if w < 60 {
+			w = 80
+		}
+		if h < 18 {
+			h = 24
+		}
+		bodyHeight := h - 4
+		boxInnerH := bodyHeight - 2
+		if boxInnerH < 10 {
+			boxInnerH = 10
+		}
+		if boxInnerH > 22 {
+			boxInnerH = 22
+		}
+		boxOuterH := boxInnerH + 2
+		boxTop := 1 + (bodyHeight-boxOuterH)/2
+		// Inside box: top border(1) + "RUNNING TARGETS"(1) + subtitle(1) + blank(1) = 4 rows.
+		relY := msg.Y - (boxTop + 4)
+		if relY >= 0 {
+			idx := relY / 2
+			if idx >= 0 && idx < len(m.targets) {
+				if idx == m.pickerIdx {
+					return m, m.attachTarget(m.targets[idx])
+				}
+				m.pickerIdx = idx
+			}
+		}
+	}
+	return m, nil
+}
+
+func (m *AppModel) filteredLogLines() []string {
+	if m.logRing == nil {
+		return nil
+	}
+	lines := m.logRing.Snapshot()
+	if q := strings.ToLower(strings.TrimSpace(m.filterQuery)); q != "" {
+		filtered := make([]string, 0, len(lines))
+		for _, l := range lines {
+			if strings.Contains(strings.ToLower(l), q) {
+				filtered = append(filtered, l)
+			}
+		}
+		return filtered
+	}
+	return lines
+}
+
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
 }
 
 func (m *AppModel) handleFollowUpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -822,6 +1198,14 @@ func (m *AppModel) attachTarget(t docker.Target) tea.Cmd {
 	m.confirmRestartTarget = ""
 	m.promptPreviewOpen = false
 	m.promptScroll = 0
+	m.focusedPane = paneIncidents
+	m.zoomed = false
+	m.dragging = dragNone
+	m.incHScroll = 0
+	m.streamScroll = 0
+	m.streamHScroll = 0
+	m.diagScroll = 0
+	m.diagHScroll = 0
 	m.filterOpen = false
 	m.filterQuery = ""
 	m.filterInput.SetValue("")
@@ -901,6 +1285,12 @@ func (m *AppModel) ingestLogLine(l docker.LogLine, cmds *[]tea.Cmd) {
 		display = fmt.Sprintf("[%s] %s", l.Service, cleanMsg)
 	}
 	m.logRing.Push(display)
+	if m.streamScroll > 0 {
+		m.streamScroll++
+		if maxLen := m.streamMaxScroll(); m.streamScroll > maxLen {
+			m.streamScroll = maxLen
+		}
+	}
 
 	if ev := m.assembler.Ingest(detect.LogEntry{
 		ContainerID:   l.ContainerID,
@@ -1021,6 +1411,19 @@ func (m *AppModel) handlePromptPreviewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "down", "j":
 		m.promptScroll++
+	case "pgup":
+		m.promptScroll -= 10
+		if m.promptScroll < 0 {
+			m.promptScroll = 0
+		}
+	case "pgdown":
+		m.promptScroll += 10
+	case "left":
+		m.panPane(paneDiagnosis, -1)
+	case "right":
+		m.panPane(paneDiagnosis, 1)
+	case "z":
+		m.zoomed = !m.zoomed
 	case "y":
 		return m, m.copySelectedPromptCmd(false)
 	case "Y":

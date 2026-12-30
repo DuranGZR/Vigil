@@ -40,7 +40,10 @@ var pickerFooterItems = [][2]string{
 }
 
 var cockpitFooterItems = [][2]string{
-	{"↑/↓", "incident"},
+	{"↑/↓", "scroll"},
+	{"←/→", "pan"},
+	{"tab", "pane"},
+	{"z", "zoom"},
 	{"y/Y", "prompt"},
 	{"p", "preview"},
 	{"?", "ask"},
@@ -54,6 +57,8 @@ var cockpitFooterItems = [][2]string{
 
 var promptPreviewFooterItems = [][2]string{
 	{"↑/↓", "scroll"},
+	{"←/→", "pan"},
+	{"z", "zoom"},
 	{"y", "copy full"},
 	{"Y", "copy compact"},
 	{"p/esc", "back"},

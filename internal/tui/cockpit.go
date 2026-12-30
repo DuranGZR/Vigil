@@ -12,7 +12,19 @@ import (
 	"github.com/DuranGZR/Vigil/internal/detect"
 )
 
-func renderCockpitView(m *AppModel) string {
+type cockpitLayout struct {
+	w           int
+	h           int
+	bodyH       int
+	leftOuterW  int
+	rightOuterW int
+	incOuterH   int
+	logOuterH   int
+	zoomed      bool
+	focused     paneKind
+}
+
+func computeCockpitLayout(m *AppModel) cockpitLayout {
 	w := m.width
 	if w < 70 {
 		w = 80
@@ -21,43 +33,130 @@ func renderCockpitView(m *AppModel) string {
 	if h < 20 {
 		h = 24
 	}
-
-	header := renderCockpitHeader(m, w)
-	footerItems := cockpitFooterItems
-	if m.promptPreviewOpen {
-		footerItems = promptPreviewFooterItems
-	}
-	footer := renderFooterBar(w, footerItems)
-
 	bodyH := h - 2
 	if bodyH < 12 {
 		bodyH = 12
 	}
 
-	// Clean asymmetric split: 38% left (incidents + live tail), 62% right (diagnosis + fix prompt).
-	leftOuterW := w * 38 / 100
-	if leftOuterW < 34 {
-		leftOuterW = 34
+	leftPct := m.leftSplitPct
+	if leftPct == 0 {
+		leftPct = 38
 	}
-	if leftOuterW > 56 {
-		leftOuterW = 56
+	leftPct = clampInt(leftPct, 22, 75)
+	leftOuterW := w * leftPct / 100
+	if leftOuterW < 28 {
+		leftOuterW = 28
+	}
+	if leftOuterW > w-28 {
+		leftOuterW = w - 28
 	}
 	rightOuterW := w - leftOuterW
 
-	incOuterH := bodyH * 56 / 100
-	if incOuterH < 7 {
-		incOuterH = 7
+	incPct := m.incSplitPct
+	if incPct == 0 {
+		incPct = 56
+	}
+	incPct = clampInt(incPct, 20, 80)
+	incOuterH := bodyH * incPct / 100
+	if incOuterH < 6 {
+		incOuterH = 6
+	}
+	if incOuterH > bodyH-6 {
+		incOuterH = bodyH - 6
 	}
 	logOuterH := bodyH - incOuterH
 
-	incPanel := renderIncidentsPanel(m, leftOuterW, incOuterH)
-	logPanel := renderLiveLogPanel(m, leftOuterW, logOuterH)
-	leftCol := lipgloss.JoinVertical(lipgloss.Left, incPanel, logPanel)
+	return cockpitLayout{
+		w:           w,
+		h:           h,
+		bodyH:       bodyH,
+		leftOuterW:  leftOuterW,
+		rightOuterW: rightOuterW,
+		incOuterH:   incOuterH,
+		logOuterH:   logOuterH,
+		zoomed:      m.zoomed,
+		focused:     m.focusedPane,
+	}
+}
 
-	rightPanel := renderDiagnosisPanel(m, rightOuterW, bodyH)
-	mainRow := lipgloss.JoinHorizontal(lipgloss.Top, leftCol, rightPanel)
+func (lay cockpitLayout) paneAt(x, y int) paneKind {
+	if lay.zoomed {
+		return lay.focused
+	}
+	if x >= lay.leftOuterW {
+		return paneDiagnosis
+	}
+	if y >= 1+lay.incOuterH {
+		return paneStream
+	}
+	return paneIncidents
+}
 
-	return clampLines(lipgloss.JoinVertical(lipgloss.Left, header, mainRow, footer), h)
+func paneBorderColor(m *AppModel, pane paneKind) lipgloss.Color {
+	if m.dragging == dragVertical {
+		return colorBorderDrag
+	}
+	if m.dragging == dragHorizontal && (pane == paneIncidents || pane == paneStream) {
+		return colorBorderDrag
+	}
+	if m.focusedPane == pane {
+		return colorBorderAct
+	}
+	return colorBorder
+}
+
+func incidentWindowStart(visible []int, selectedIdx int, innerH int, filterOpen bool) int {
+	maxRows := (innerH - 2) / 4
+	if filterOpen {
+		maxRows = (innerH - 4) / 4
+	}
+	if maxRows < 1 {
+		maxRows = 1
+	}
+	selPos := 0
+	for pos, realIdx := range visible {
+		if realIdx == selectedIdx {
+			selPos = pos
+			break
+		}
+	}
+	start := 0
+	if selPos >= maxRows {
+		start = selPos - maxRows + 1
+	}
+	return start
+}
+
+func renderCockpitView(m *AppModel) string {
+	lay := computeCockpitLayout(m)
+
+	header := renderCockpitHeader(m, lay.w)
+	footerItems := cockpitFooterItems
+	if m.promptPreviewOpen {
+		footerItems = promptPreviewFooterItems
+	}
+	footer := renderFooterBar(lay.w, footerItems)
+
+	var mainRow string
+	if m.zoomed {
+		switch m.focusedPane {
+		case paneStream:
+			mainRow = renderLiveLogPanel(m, lay.w, lay.bodyH)
+		case paneDiagnosis:
+			mainRow = renderDiagnosisPanel(m, lay.w, lay.bodyH)
+		default:
+			mainRow = renderIncidentsPanel(m, lay.w, lay.bodyH)
+		}
+	} else {
+		incPanel := renderIncidentsPanel(m, lay.leftOuterW, lay.incOuterH)
+		logPanel := renderLiveLogPanel(m, lay.leftOuterW, lay.logOuterH)
+		leftCol := lipgloss.JoinVertical(lipgloss.Left, incPanel, logPanel)
+
+		rightPanel := renderDiagnosisPanel(m, lay.rightOuterW, lay.bodyH)
+		mainRow = lipgloss.JoinHorizontal(lipgloss.Top, leftCol, rightPanel)
+	}
+
+	return clampLines(lipgloss.JoinVertical(lipgloss.Left, header, mainRow, footer), lay.h)
 }
 
 func renderCockpitHeader(m *AppModel, width int) string {
@@ -164,13 +263,21 @@ func renderIncidentsPanel(m *AppModel, outerW, outerH int) string {
 		innerH = 3
 	}
 
+	borderColor := paneBorderColor(m, paneIncidents)
 	var b strings.Builder
 	visible := m.filteredIncidentIndices()
 	countLabel := fmt.Sprintf("  %d", len(visible))
 	if m.filterQuery != "" {
 		countLabel = fmt.Sprintf("  %d/%d", len(visible), len(m.incidents))
 	}
-	b.WriteString(styleSectionTitle.Render("INCIDENTS") + styleDim.Render(countLabel))
+	title := styleSectionTitle.Render("INCIDENTS") + styleDim.Render(countLabel)
+	if m.incHScroll > 0 {
+		title += styleDim.Render(fmt.Sprintf("  →+%d", m.incHScroll))
+	}
+	if m.zoomed && m.focusedPane == paneIncidents {
+		title += styleEmeraldText.Render("  zoomed")
+	}
+	b.WriteString(lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(title))
 	b.WriteString("\n\n")
 
 	if m.filterOpen {
@@ -184,12 +291,12 @@ func renderIncidentsPanel(m *AppModel, outerW, outerH int) string {
 		b.WriteString(styleDim.Render("watching live stream at 0 tokens"))
 		b.WriteString("\n")
 		b.WriteString(styleDim.Render("press h to scan the last 5 minutes"))
-		return panelStyle(outerW, innerH, false).Render(b.String())
+		return panelStyleBorder(outerW, innerH, borderColor).Render(b.String())
 	}
 
 	if len(visible) == 0 {
 		b.WriteString(styleDim.Render("no incidents match filter"))
-		return panelStyle(outerW, innerH, false).Render(b.String())
+		return panelStyleBorder(outerW, innerH, borderColor).Render(b.String())
 	}
 
 	maxRows := (innerH - 2) / 4
@@ -200,17 +307,7 @@ func renderIncidentsPanel(m *AppModel, outerW, outerH int) string {
 		maxRows = 1
 	}
 
-	selPos := 0
-	for pos, realIdx := range visible {
-		if realIdx == m.selectedIdx {
-			selPos = pos
-			break
-		}
-	}
-	start := 0
-	if selPos >= maxRows {
-		start = selPos - maxRows + 1
-	}
+	start := incidentWindowStart(visible, m.selectedIdx, innerH, m.filterOpen)
 	end := start + maxRows
 	if end > len(visible) {
 		end = len(visible)
@@ -221,16 +318,16 @@ func renderIncidentsPanel(m *AppModel, outerW, outerH int) string {
 	for pos := start; pos < end; pos++ {
 		realIdx := visible[pos]
 		inc := m.incidents[realIdx]
-		b.WriteString(renderIncidentItem(inc, innerW, realIdx == m.selectedIdx, noAPIKey, now))
+		b.WriteString(renderIncidentItem(inc, innerW, realIdx == m.selectedIdx, noAPIKey, m.incHScroll, now))
 		if pos < end-1 {
 			b.WriteString("\n" + styleHairline.Render(strings.Repeat("─", innerW)) + "\n")
 		}
 	}
 
-	return panelStyle(outerW, innerH, false).Render(clampLines(b.String(), innerH))
+	return panelStyleBorder(outerW, innerH, borderColor).Render(clampLines(b.String(), innerH))
 }
 
-func renderIncidentItem(inc *Incident, innerW int, selected bool, noAPIKey bool, now time.Time) string {
+func renderIncidentItem(inc *Incident, innerW int, selected bool, noAPIKey bool, hScroll int, now time.Time) string {
 	gutter := "  "
 	if selected {
 		gutter = styleCrimsonText.Render("▎ ")
@@ -283,7 +380,7 @@ func renderIncidentItem(inc *Incident, innerW int, selected bool, noAPIKey bool,
 		headlineStyle = styleText.Bold(true)
 	}
 	line1 = lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(line1)
-	line2 := lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(gutter + headlineStyle.Render(truncateDisplay(inc.Event.Headline, innerW-3)))
+	line2 := lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(gutter + headlineStyle.Render(sliceDisplayWindow(inc.Event.Headline, hScroll, innerW-3)))
 
 	loc := ""
 	if inc.Event.SourceFile != "" {
@@ -291,7 +388,7 @@ func renderIncidentItem(inc *Incident, innerW int, selected bool, noAPIKey bool,
 	} else if inc.SuppressedWhy != "" {
 		loc = inc.SuppressedWhy
 	}
-	line3 := lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(gutter + styleDim.Render(truncateDisplay(loc, innerW-3)))
+	line3 := lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(gutter + styleDim.Render(sliceDisplayWindow(loc, hScroll, innerW-3)))
 
 	block := line1 + "\n" + line2 + "\n" + line3
 	st := lipgloss.NewStyle().Width(innerW).MaxWidth(innerW).MaxHeight(3)
@@ -308,49 +405,72 @@ func renderLiveLogPanel(m *AppModel, outerW, outerH int) string {
 		innerH = 3
 	}
 
-	var b strings.Builder
-	b.WriteString(styleSectionTitle.Render("STREAM") + styleDim.Render("  live"))
-	b.WriteString("\n\n")
-
 	available := innerH - 2
 	if available < 1 {
 		available = 1
 	}
 
-	lines := m.logRing.Snapshot()
-	if q := strings.ToLower(strings.TrimSpace(m.filterQuery)); q != "" {
-		filtered := make([]string, 0, len(lines))
-		for _, l := range lines {
-			if strings.Contains(strings.ToLower(l), q) {
-				filtered = append(filtered, l)
-			}
-		}
-		lines = filtered
+	lines := m.filteredLogLines()
+	total := len(lines)
+	maxScroll := total - available
+	if maxScroll < 0 {
+		maxScroll = 0
 	}
-	if len(lines) > available {
-		lines = lines[len(lines)-available:]
+	sc := m.streamScroll
+	if sc > maxScroll {
+		sc = maxScroll
 	}
-	if len(lines) == 0 {
+	if sc < 0 {
+		sc = 0
+	}
+
+	var b strings.Builder
+	title := styleSectionTitle.Render("STREAM")
+	if sc > 0 {
+		title += styleAmberText.Render(fmt.Sprintf("  paused ↑%d", sc))
+	} else {
+		title += styleDim.Render("  live")
+	}
+	if m.streamHScroll > 0 {
+		title += styleDim.Render(fmt.Sprintf("  →+%d", m.streamHScroll))
+	}
+	if m.zoomed && m.focusedPane == paneStream {
+		title += styleEmeraldText.Render("  zoomed")
+	}
+	b.WriteString(lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(title))
+	b.WriteString("\n\n")
+
+	end := total - sc
+	start := end - available
+	if start < 0 {
+		start = 0
+	}
+	if end < start {
+		end = start
+	}
+	slice := lines[start:end]
+
+	if len(slice) == 0 {
 		if m.filterQuery != "" {
 			b.WriteString(styleDim.Render("no log lines match filter"))
 		} else {
 			b.WriteString(styleDim.Render("waiting for log lines..."))
 		}
 	} else {
-		for i, l := range lines {
-			b.WriteString(formatLiveLogLine(l, innerW))
-			if i < len(lines)-1 {
+		for i, l := range slice {
+			b.WriteString(formatLiveLogLine(l, m.streamHScroll, innerW))
+			if i < len(slice)-1 {
 				b.WriteString("\n")
 			}
 		}
 	}
 
-	return panelStyle(outerW, innerH, false).Render(clampLines(b.String(), innerH))
+	return panelStyleBorder(outerW, innerH, paneBorderColor(m, paneStream)).Render(clampLines(b.String(), innerH))
 }
 
-func formatLiveLogLine(line string, width int) string {
-	clipped := truncateDisplay(line, width)
-	upper := strings.ToUpper(clipped)
+func formatLiveLogLine(line string, offsetCols int, width int) string {
+	clipped := sliceDisplayWindow(line, offsetCols, width)
+	upper := strings.ToUpper(sanitizeSingleLine(line))
 	switch {
 	case strings.Contains(upper, "FATAL") || strings.Contains(upper, "PANIC") || strings.Contains(upper, "TRACEBACK"):
 		return styleCrimsonText.Render(clipped)
@@ -370,6 +490,8 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 		innerH = 6
 	}
 
+	borderColor := paneBorderColor(m, paneDiagnosis)
+
 	if len(m.incidents) == 0 || m.selectedIdx < 0 || m.selectedIdx >= len(m.incidents) {
 		var empty strings.Builder
 		empty.WriteString(styleSectionTitle.Render("DIAGNOSIS"))
@@ -383,23 +505,100 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 		empty.WriteString(styleDim.Render("03  prepare copy-ready [y] AI Fix Prompt"))
 		empty.WriteString("\n")
 		empty.WriteString(styleDim.Render("04  send quiet desktop toast notification"))
-		return panelStyle(outerW, innerH, false).Render(empty.String())
+		return panelStyleBorder(outerW, innerH, borderColor).Render(empty.String())
 	}
 
 	inc := m.incidents[m.selectedIdx]
 	if m.promptPreviewOpen {
-		return renderPromptPreviewPanel(m, inc, outerW, innerW, innerH)
+		return renderPromptPreviewPanel(m, inc, outerW, innerW, innerH, borderColor)
 	}
 	var b strings.Builder
 
 	// Minimal single-line header: DIAGNOSIS · src/orders.ts:42
-	hdr := styleSectionTitle.Render("DIAGNOSIS")
+	hdrLeft := styleSectionTitle.Render("DIAGNOSIS")
 	if loc := incidentLocation(inc); loc != "" {
-		hdr += styleDim.Render("  ·  ") + styleText.Bold(true).Render(shortPath(loc))
+		hdrLeft += styleDim.Render("  ·  ") + styleText.Bold(true).Render(shortPath(loc))
 	}
-	hdr += styleDim.Render("  ·  ") + renderSeverityDot(inc.Event.Severity) + " " + styleMuted.Render(strings.ToLower(string(inc.Event.Severity)))
-	b.WriteString(hdr)
-	b.WriteString("\n")
+	hdrLeft += styleDim.Render("  ·  ") + renderSeverityDot(inc.Event.Severity) + " " + styleMuted.Render(strings.ToLower(string(inc.Event.Severity)))
+	hdrRight := ""
+	if m.diagHScroll > 0 {
+		hdrRight += fmt.Sprintf("→+%d", m.diagHScroll)
+	}
+	if m.zoomed && m.focusedPane == paneDiagnosis {
+		if hdrRight != "" {
+			hdrRight += " · "
+		}
+		hdrRight += "zoomed"
+	}
+
+	renderDiagBody := func(bodyText string, bottomBlock string) string {
+		bodyLines := strings.Split(strings.TrimRight(bodyText, "\n"), "\n")
+		headerLine := hdrLeft
+		budget := innerH - 1
+		if bottomBlock != "" {
+			budget = innerH - lipgloss.Height(bottomBlock) - 2
+		}
+		if budget < 2 {
+			budget = 2
+		}
+		maxScroll := len(bodyLines) - budget
+		if maxScroll < 0 {
+			maxScroll = 0
+		}
+		sc := m.diagScroll
+		if sc > maxScroll {
+			sc = maxScroll
+		}
+		if sc < 0 {
+			sc = 0
+		}
+		end := sc + budget
+		if end > len(bodyLines) {
+			end = len(bodyLines)
+		}
+		if len(bodyLines) > budget || sc > 0 {
+			pos := fmt.Sprintf("%d-%d/%d", sc+1, end, len(bodyLines))
+			if hdrRight != "" {
+				hdrRight = pos + " · " + hdrRight
+			} else {
+				hdrRight = pos
+			}
+		}
+		if hdrRight != "" {
+			rightStyled := styleDim.Render(hdrRight)
+			if lipgloss.Width(hdrLeft)+lipgloss.Width(rightStyled)+2 <= innerW {
+				headerLine = joinLeftRight(hdrLeft, rightStyled, innerW)
+			}
+		}
+		headerLine = lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(headerLine)
+		visible := bodyLines[sc:end]
+		if m.diagHScroll > 0 {
+			for i := range visible {
+				visible[i] = styleSubtext.Render(sliceDisplayWindow(lipgloss.NewStyle().Render(stripANSIForPan(visible[i])), m.diagHScroll, innerW))
+			}
+		} else if len(visible) > 0 && end < len(bodyLines) {
+			// Avoid leaving an orphaned section heading on the bottom visible row with no body text below it.
+			lastPlain := strings.TrimSpace(detect.StripANSI(visible[len(visible)-1]))
+			switch lastPlain {
+			case "SUGGESTED FIX", "EVIDENCE", "ROOT CAUSE", "CODE", "RAW ERROR":
+				visible = visible[:len(visible)-1]
+			}
+		}
+		for len(visible) < budget {
+			visible = append(visible, "")
+		}
+		if bottomBlock != "" {
+			return panelStyleBorder(outerW, innerH, borderColor).Render(clampLines(headerLine+"\n"+strings.Join(visible, "\n")+"\n\n"+bottomBlock, innerH))
+		}
+		return panelStyleBorder(outerW, innerH, borderColor).Render(clampLines(headerLine+"\n"+strings.Join(visible, "\n"), innerH))
+	}
+
+	rawRender := func(raw string) string {
+		if m.diagHScroll > 0 {
+			return styleSecondary.Render(strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(raw), "\r", ""), "\t", "  "))
+		}
+		return renderWrappedBlock(raw, innerW, 120, styleSecondary)
+	}
 
 	switch inc.State {
 	case IncidentAnalyzing:
@@ -410,24 +609,24 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 		b.WriteString("\n\n")
 		b.WriteString(styleLabel.Render("RAW ERROR"))
 		b.WriteString("\n")
-		b.WriteString(renderWrappedBlock(inc.Event.RawBlock, innerW, 8, styleSecondary))
-		return panelStyle(outerW, innerH, true).Render(clampLines(b.String(), innerH))
+		b.WriteString(rawRender(inc.Event.RawBlock))
+		return renderDiagBody(b.String(), "")
 	case IncidentFailed:
 		b.WriteString("\n")
 		b.WriteString(styleCrimsonText.Render("● ") + styleText.Render("ai diagnosis unavailable"))
 		b.WriteString("\n")
-		b.WriteString(styleDim.Render(truncateRunes(inc.AnalysisErr, innerW)))
+		b.WriteString(styleDim.Render(sliceDisplayWindow(inc.AnalysisErr, m.diagHScroll, innerW)))
 		b.WriteString("\n\n")
 		b.WriteString(styleLabel.Render("RAW ERROR"))
 		b.WriteString("\n")
-		b.WriteString(renderWrappedBlock(inc.Event.RawBlock, innerW, 8, styleSecondary))
+		b.WriteString(rawRender(inc.Event.RawBlock))
 		fallbackPrompt := agent.BuildFixPrompt(inc.Event, agent.Diagnosis{
 			Summary:      inc.Event.Headline,
 			AffectedFile: inc.Event.SourceFile,
 			AffectedLine: inc.Event.SourceLine,
 		}, m.promptBundleOpts(inc))
 		promptBlock := renderFixPromptSection(fallbackPrompt, innerW, 4, m.flashMsg, m.flashIsErr)
-		return panelStyle(outerW, innerH, true).Render(pinBottom(b.String(), promptBlock, innerH))
+		return renderDiagBody(b.String(), promptBlock)
 	case IncidentSuppressed:
 		b.WriteString("\n")
 		b.WriteString(styleDim.Render("● automatic analysis paused · " + inc.SuppressedWhy))
@@ -436,14 +635,14 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 		b.WriteString("\n\n")
 		b.WriteString(styleLabel.Render("RAW ERROR"))
 		b.WriteString("\n")
-		b.WriteString(renderWrappedBlock(inc.Event.RawBlock, innerW, 8, styleSecondary))
-		return panelStyle(outerW, innerH, true).Render(clampLines(b.String(), innerH))
+		b.WriteString(rawRender(inc.Event.RawBlock))
+		return renderDiagBody(b.String(), "")
 	}
 
 	d := inc.Diagnosis
 	if d == nil {
 		b.WriteString("\n" + styleDim.Render("queued for investigation · press a to run now"))
-		return panelStyle(outerW, innerH, true).Render(clampLines(b.String(), innerH))
+		return renderDiagBody(b.String(), "")
 	}
 
 	// Quiet inline metadata line (tools + tokens).
@@ -486,49 +685,29 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 	b.WriteString("\n")
 	b.WriteString(styleLabel.Render("ROOT CAUSE"))
 	b.WriteString("\n")
-	rootMax := 4
-	if upperBudget < 12 {
-		rootMax = 2
-	}
+	rootMax := 8
 	b.WriteString(renderWrappedBlock(d.RootCause, innerW, rootMax, styleText))
 	b.WriteString("\n")
 
 	if len(d.Evidence) > 0 {
-		remaining := upperBudget - countRenderedLines(b.String())
-		if remaining >= 3 {
-			maxBullets := remaining - 2
-			if maxBullets > 3 {
-				maxBullets = 3
-			}
+		b.WriteString("\n")
+		b.WriteString(styleLabel.Render("EVIDENCE"))
+		b.WriteString("\n")
+		for _, evItem := range d.Evidence {
+			b.WriteString(styleDim.Render("  – ") + styleSecondary.Render(truncateDisplay(evItem, innerW-5)))
 			b.WriteString("\n")
-			b.WriteString(styleLabel.Render("EVIDENCE"))
-			b.WriteString("\n")
-			for i, evItem := range d.Evidence {
-				if i >= maxBullets {
-					break
-				}
-				b.WriteString(styleDim.Render("  – ") + styleSecondary.Render(truncateRunes(evItem, innerW-5)))
-				b.WriteString("\n")
-			}
 		}
 	}
 
 	if d.SuggestedFix != "" {
-		remaining := upperBudget - countRenderedLines(b.String())
-		if remaining >= 3 {
-			fixMax := remaining - 2
-			if fixMax > 3 {
-				fixMax = 3
-			}
-			b.WriteString("\n")
-			b.WriteString(styleLabel.Render("SUGGESTED FIX"))
-			b.WriteString("\n")
-			b.WriteString(renderWrappedBlock(d.SuggestedFix, innerW, fixMax, styleSubtext))
-			b.WriteString("\n")
-		}
+		b.WriteString("\n")
+		b.WriteString(styleLabel.Render("SUGGESTED FIX"))
+		b.WriteString("\n")
+		b.WriteString(renderWrappedBlock(d.SuggestedFix, innerW, 8, styleSubtext))
+		b.WriteString("\n")
 	}
 
-	return panelStyle(outerW, innerH, true).Render(pinBottom(b.String(), bottomBlock, innerH))
+	return renderDiagBody(b.String(), bottomBlock)
 }
 
 func renderCodeSnippet(snippet string, targetLine int, innerW int, maxLines int) string {
@@ -607,9 +786,15 @@ func renderFixPromptSection(prompt string, innerW int, maxLines int, flashMsg st
 	return divider + "\n" + title + "\n" + strings.Join(accented, "\n")
 }
 
-func renderPromptPreviewPanel(m *AppModel, inc *Incident, outerW, innerW, innerH int) string {
+func renderPromptPreviewPanel(m *AppModel, inc *Incident, outerW, innerW, innerH int, borderColor lipgloss.Color) string {
 	prompt := m.buildFullPromptForIncident(inc)
-	allLines := wrapPreserveNewlines(prompt, innerW-2)
+	var allLines []string
+	if m.diagHScroll > 0 {
+		cleaned := strings.ReplaceAll(strings.ReplaceAll(strings.TrimRight(prompt, "\n"), "\r", ""), "\t", "  ")
+		allLines = strings.Split(cleaned, "\n")
+	} else {
+		allLines = wrapPreserveNewlines(prompt, innerW-2)
+	}
 
 	bodyBudget := innerH - 3
 	if bodyBudget < 3 {
@@ -635,34 +820,44 @@ func renderPromptPreviewPanel(m *AppModel, inc *Incident, outerW, innerW, innerH
 	hdrLeft := styleEmeraldText.Bold(true).Render("FULL AI FIX PROMPT") +
 		styleDim.Render("  ·  ") +
 		styleMuted.Render(fmt.Sprintf("%d lines", len(allLines)))
-	hdrRight := styleDim.Render(fmt.Sprintf("%d-%d/%d", scroll+1, end, len(allLines)))
+	hdrRight := fmt.Sprintf("%d-%d/%d", scroll+1, end, len(allLines))
+	if m.diagHScroll > 0 {
+		hdrRight += fmt.Sprintf(" · →+%d", m.diagHScroll)
+	}
+	if m.zoomed && m.focusedPane == paneDiagnosis {
+		hdrRight += " · zoomed"
+	}
 
 	var b strings.Builder
-	b.WriteString(joinLeftRight(hdrLeft, hdrRight, innerW))
+	b.WriteString(joinLeftRight(hdrLeft, styleDim.Render(hdrRight), innerW))
 	b.WriteString("\n")
 	b.WriteString(styleHairline.Render(strings.Repeat("─", innerW)))
 	b.WriteString("\n")
 
 	for i := scroll; i < end; i++ {
 		line := allLines[i]
+		shown := line
+		if m.diagHScroll > 0 {
+			shown = sliceDisplayWindow(line, m.diagHScroll, innerW)
+		}
 		switch {
 		case strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## "):
-			b.WriteString(styleText.Bold(true).Render(line))
+			b.WriteString(styleText.Bold(true).Render(shown))
 		case strings.HasPrefix(strings.TrimSpace(line), ">>>"):
-			b.WriteString(lipgloss.NewStyle().Background(colorCodeHitBg).Foreground(colorText).Bold(true).Width(innerW).Render(line))
+			b.WriteString(lipgloss.NewStyle().Background(colorCodeHitBg).Foreground(colorText).Bold(true).Width(innerW).MaxWidth(innerW).Render(shown))
 		case strings.HasPrefix(line, "```"):
-			b.WriteString(styleDim.Render(line))
+			b.WriteString(styleDim.Render(shown))
 		case strings.HasPrefix(line, "- "):
-			b.WriteString(styleSubtext.Render(line))
+			b.WriteString(styleSubtext.Render(shown))
 		default:
-			b.WriteString(styleSecondary.Render(line))
+			b.WriteString(styleSecondary.Render(shown))
 		}
 		if i < end-1 {
 			b.WriteString("\n")
 		}
 	}
 
-	return panelStyle(outerW, innerH, true).Render(clampLines(b.String(), innerH))
+	return panelStyleBorder(outerW, innerH, borderColor).Render(clampLines(b.String(), innerH))
 }
 
 func wrapPreserveNewlines(text string, width int) []string {
@@ -869,6 +1064,57 @@ func sanitizeSingleLine(s string) string {
 		}
 	}
 	return b.String()
+}
+
+func sliceDisplayWindow(s string, offsetCols, maxCols int) string {
+	s = sanitizeSingleLine(s)
+	if maxCols <= 0 {
+		return ""
+	}
+	if offsetCols <= 0 {
+		return truncateDisplay(s, maxCols)
+	}
+	runes := []rune(s)
+	skipped := 0
+	idx := 0
+	for idx < len(runes) && skipped < offsetCols {
+		rw := lipgloss.Width(string(runes[idx]))
+		skipped += rw
+		idx++
+	}
+	if idx >= len(runes) {
+		return ""
+	}
+	if maxCols == 1 {
+		return "‹"
+	}
+	avail := maxCols - 1
+	var b strings.Builder
+	b.WriteRune('‹')
+	cur := 0
+	truncated := false
+	for ; idx < len(runes); idx++ {
+		rw := lipgloss.Width(string(runes[idx]))
+		if cur+rw > avail {
+			truncated = true
+			break
+		}
+		b.WriteRune(runes[idx])
+		cur += rw
+	}
+	if truncated {
+		// Replace the last written rune to make room for trailing ellipsis.
+		out := []rune(b.String())
+		if len(out) > 1 {
+			out[len(out)-1] = '…'
+			return string(out)
+		}
+	}
+	return b.String()
+}
+
+func stripANSIForPan(s string) string {
+	return detect.StripANSI(s)
 }
 
 func truncateDisplay(s string, maxCols int) string {

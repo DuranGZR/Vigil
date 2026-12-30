@@ -9,7 +9,8 @@ var (
 	colorSelected   = lipgloss.Color("#202026")
 	colorCodeHitBg  = lipgloss.Color("#1F0B12")
 	colorBorder     = lipgloss.Color("#27272A")
-	colorBorderAct  = lipgloss.Color("#3F3F46")
+	colorBorderAct  = lipgloss.Color("#52525B")
+	colorBorderDrag = lipgloss.Color("#10B981")
 	colorText       = lipgloss.Color("#FAFAFA")
 	colorSubtext    = lipgloss.Color("#D4D4D8")
 	colorSecondary  = lipgloss.Color("#A1A1AA")
@@ -82,6 +83,10 @@ func panelStyle(outerWidth, innerHeight int, active bool) lipgloss.Style {
 	if active {
 		borderColor = colorBorderAct
 	}
+	return panelStyleBorder(outerWidth, innerHeight, borderColor)
+}
+
+func panelStyleBorder(outerWidth, innerHeight int, borderColor lipgloss.Color) lipgloss.Style {
 	st := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(borderColor).

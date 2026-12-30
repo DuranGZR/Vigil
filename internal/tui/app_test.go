@@ -580,3 +580,147 @@ func TestCockpitNeverOverflowsWithTabbedStacktracesAndFullscreen(t *testing.T) {
 		t.Fatalf("expected 'copied compact' feedback in View() after pressing 'Y'")
 	}
 }
+
+func TestCockpitMouseScrollDragResizeAndZoom(t *testing.T) {
+	fakeDocker := &docker.FakeReader{
+		Targets: []docker.Target{{
+			Kind: docker.TargetKindCompose,
+			Name: "shop",
+			Containers: []docker.ContainerInfo{
+				{ID: "c1", Name: "shop-api-1", ComposeProject: "shop", ComposeService: "api"},
+			},
+		}},
+	}
+	m := NewAppModel(context.Background(), Options{
+		Config:   config.Default(),
+		Docker:   fakeDocker,
+		Notifier: notify.NewDispatcher(false, false, nil),
+		Provider: nil,
+	})
+	m.width = 120
+	m.height = 34
+	m.mode = modeCockpit
+	m.activeTarget = &fakeDocker.Targets[0]
+
+	const tailMarker = "TAIL_MARKER_999"
+	for i := 0; i < 60; i++ {
+		m.logRing.Push("[api] \tat com.example.service.VeryLongClassName.executeRequestWithRetryAndTelemetry(VeryLongClassName.java:142) " + tailMarker)
+	}
+	var rawLines []string
+	for i := 0; i < 40; i++ {
+		rawLines = append(rawLines, "java.net.ConnectException: line "+strings.Repeat("x", 80)+" "+tailMarker)
+	}
+	var cmds []tea.Cmd
+	m.recordErrorEvent(detect.ErrorEvent{
+		ID:          "e1",
+		Signature:   "sig-z1",
+		ContainerID: "c1",
+		Service:     "api",
+		Severity:    detect.SeverityError,
+		Headline:    "Very long headline " + strings.Repeat("a", 80) + " " + tailMarker,
+		RawBlock:    strings.Join(rawLines, "\n"),
+		SourceFile:  "ConnectPlan.kt",
+		SourceLine:  285,
+		Timestamp:   time.Now(),
+	}, &cmds)
+	m.recordErrorEvent(detect.ErrorEvent{
+		ID:          "e2",
+		Signature:   "sig-z2",
+		ContainerID: "c1",
+		Service:     "worker",
+		Severity:    detect.SeverityError,
+		Headline:    "Second error",
+		Timestamp:   time.Now(),
+	}, &cmds)
+
+	lay := computeCockpitLayout(m)
+
+	// 1. Mouse wheel up over STREAM scrolls up and shows paused badge; End jumps back to live.
+	_, _ = m.Update(tea.MouseMsg{X: 5, Y: 1 + lay.incOuterH + 2, Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress})
+	if m.streamScroll == 0 {
+		t.Fatal("expected streamScroll > 0 after wheel up over STREAM")
+	}
+	if !strings.Contains(m.View(), "paused") {
+		t.Fatal("expected 'paused' indicator when STREAM is scrolled up")
+	}
+	m.focusedPane = paneStream
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnd})
+	if m.streamScroll != 0 {
+		t.Fatalf("expected End to reset streamScroll to 0, got %d", m.streamScroll)
+	}
+
+	// 2. Horizontal scroll reveals tail text beyond column 60 in all 3 panes.
+	streamBefore := renderLiveLogPanel(m, lay.leftOuterW, lay.logOuterH)
+	if strings.Contains(streamBefore, tailMarker) {
+		t.Fatal("expected tailMarker to be clipped in STREAM before horizontal pan")
+	}
+	for i := 0; i < 16; i++ {
+		_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	}
+	if m.streamHScroll == 0 {
+		t.Fatal("expected streamHScroll > 0 after Right arrow")
+	}
+	streamAfter := renderLiveLogPanel(m, lay.leftOuterW, lay.logOuterH)
+	if !strings.Contains(streamAfter, tailMarker) {
+		t.Fatal("expected tailMarker to be visible in STREAM after horizontal pan")
+	}
+
+	_, _ = m.Update(tea.MouseMsg{X: 5, Y: 5, Shift: true, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	if m.incHScroll == 0 {
+		t.Fatal("expected incHScroll > 0 after Shift+WheelDown on INCIDENTS")
+	}
+	_, _ = m.Update(tea.MouseMsg{X: lay.leftOuterW + 5, Y: 5, Shift: true, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	if m.diagHScroll == 0 {
+		t.Fatal("expected diagHScroll > 0 after Shift+WheelDown on DIAGNOSIS")
+	}
+
+	// 3. Left-click drag vertical splitter resizes leftSplitPct and clamps cleanly.
+	_, _ = m.Update(tea.MouseMsg{X: lay.leftOuterW, Y: 10, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	if m.dragging != dragVertical {
+		t.Fatalf("expected dragVertical, got %v", m.dragging)
+	}
+	_, _ = m.Update(tea.MouseMsg{X: 70, Y: 10, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+	if m.leftSplitPct <= 50 || m.leftSplitPct > 75 {
+		t.Fatalf("unexpected leftSplitPct after drag to x=70: %d", m.leftSplitPct)
+	}
+	_, _ = m.Update(tea.MouseMsg{X: 70, Y: 10, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+	if m.dragging != dragNone {
+		t.Fatalf("expected dragNone after release, got %v", m.dragging)
+	}
+
+	// 4. Left-click drag horizontal splitter resizes incSplitPct and clamps cleanly.
+	lay = computeCockpitLayout(m)
+	_, _ = m.Update(tea.MouseMsg{X: 5, Y: 1 + lay.incOuterH, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	if m.dragging != dragHorizontal {
+		t.Fatalf("expected dragHorizontal, got %v", m.dragging)
+	}
+	_, _ = m.Update(tea.MouseMsg{X: 5, Y: 24, Button: tea.MouseButtonLeft, Action: tea.MouseActionMotion})
+	if m.incSplitPct <= 60 || m.incSplitPct > 80 {
+		t.Fatalf("unexpected incSplitPct after drag to y=24: %d", m.incSplitPct)
+	}
+	_, _ = m.Update(tea.MouseMsg{X: 5, Y: 24, Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
+
+	// 5. [z] zooms focused pane full-width without overflowing; Esc restores split view.
+	m.focusedPane = paneStream
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
+	if !m.zoomed {
+		t.Fatal("expected zoomed=true after pressing 'z'")
+	}
+	zView := m.View()
+	if gotH := lipgloss.Height(zView); gotH > m.height {
+		t.Fatalf("zoomed view overflowed: %d > %d", gotH, m.height)
+	}
+	if !strings.Contains(zView, "STREAM") || strings.Contains(zView, "DIAGNOSIS") {
+		t.Fatal("expected zoomed STREAM view to hide DIAGNOSIS pane")
+	}
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.zoomed {
+		t.Fatal("expected Esc to exit zoom mode")
+	}
+
+	// 6. '=' resets split percentages and horizontal scroll offsets.
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'='}})
+	if m.leftSplitPct != 38 || m.incSplitPct != 56 || m.streamHScroll != 0 || m.incHScroll != 0 || m.diagHScroll != 0 {
+		t.Fatalf("expected layout reset, got left=%d inc=%d hs=(%d,%d,%d)", m.leftSplitPct, m.incSplitPct, m.incHScroll, m.streamHScroll, m.diagHScroll)
+	}
+}
