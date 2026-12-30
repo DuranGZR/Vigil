@@ -128,6 +128,20 @@ func (g *Gate) Count(signature string) int {
 	return 0
 }
 
+// Reset clears deduplication and cooldown state for signature so a recurrence alerts fresh.
+func (g *Gate) Reset(signature string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	delete(g.entries, signature)
+}
+
+// ResetAll clears deduplication and cooldown state for all signatures.
+func (g *Gate) ResetAll() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.entries = make(map[string]*sigEntry)
+}
+
 func (g *Gate) pruneDispatchesLocked(now time.Time) {
 	cutoff := now.Add(-time.Minute)
 	keep := g.recentDispatches[:0]

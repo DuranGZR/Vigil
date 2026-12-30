@@ -46,12 +46,22 @@ var cockpitFooterItems = [][2]string{
 	{"z", "zoom"},
 	{"y/Y", "prompt"},
 	{"p", "preview"},
+	{"d", "resolve"},
+	{"i", "ignore"},
+	{"u", "muted"},
 	{"?", "ask"},
 	{"/", "filter"},
-	{"i", "ignore"},
 	{"R", "restart"},
 	{"c", "switch"},
 	{"m", "mute"},
+	{"q", "quit"},
+}
+
+var ignoreManagerFooterItems = [][2]string{
+	{"↑/↓", "select"},
+	{"enter/d", "unmute"},
+	{"D", "clear all"},
+	{"u/esc", "back"},
 	{"q", "quit"},
 }
 

@@ -132,7 +132,9 @@ func renderCockpitView(m *AppModel) string {
 
 	header := renderCockpitHeader(m, lay.w)
 	footerItems := cockpitFooterItems
-	if m.promptPreviewOpen {
+	if m.ignoreManagerOpen {
+		footerItems = ignoreManagerFooterItems
+	} else if m.promptPreviewOpen {
 		footerItems = promptPreviewFooterItems
 	}
 	footer := renderFooterBar(lay.w, footerItems)
@@ -270,7 +272,14 @@ func renderIncidentsPanel(m *AppModel, outerW, outerH int) string {
 	if m.filterQuery != "" {
 		countLabel = fmt.Sprintf("  %d/%d", len(visible), len(m.incidents))
 	}
+	mutedCount := 0
+	if m.ignoreList != nil {
+		mutedCount = m.ignoreList.Len()
+	}
 	title := styleSectionTitle.Render("INCIDENTS") + styleDim.Render(countLabel)
+	if mutedCount > 0 {
+		title += styleDim.Render(fmt.Sprintf(" · %d muted", mutedCount))
+	}
 	if m.incHScroll > 0 {
 		title += styleDim.Render(fmt.Sprintf("  →+%d", m.incHScroll))
 	}
@@ -291,6 +300,12 @@ func renderIncidentsPanel(m *AppModel, outerW, outerH int) string {
 		b.WriteString(styleDim.Render("watching live stream at 0 tokens"))
 		b.WriteString("\n")
 		b.WriteString(styleDim.Render("press h to scan the last 5 minutes"))
+		if mutedCount > 0 {
+			b.WriteString("\n\n")
+			b.WriteString(styleAmberText.Render(fmt.Sprintf("%d muted in .vigilignore", mutedCount)))
+			b.WriteString("\n")
+			b.WriteString(styleDim.Render("press u to manage muted rules"))
+		}
 		return panelStyleBorder(outerW, innerH, borderColor).Render(b.String())
 	}
 
@@ -491,6 +506,10 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 	}
 
 	borderColor := paneBorderColor(m, paneDiagnosis)
+
+	if m.ignoreManagerOpen {
+		return renderIgnoreManagerPanel(m, outerW, innerW, innerH, borderColor)
+	}
 
 	if len(m.incidents) == 0 || m.selectedIdx < 0 || m.selectedIdx >= len(m.incidents) {
 		var empty strings.Builder
@@ -784,6 +803,86 @@ func renderFixPromptSection(prompt string, innerW int, maxLines int, flashMsg st
 	}
 
 	return divider + "\n" + title + "\n" + strings.Join(accented, "\n")
+}
+
+func ignoreWindowStart(total, selectedIdx, innerH int) int {
+	maxRows := (innerH - 4) / 3
+	if maxRows < 1 {
+		maxRows = 1
+	}
+	if selectedIdx >= maxRows {
+		return selectedIdx - maxRows + 1
+	}
+	return 0
+}
+
+func renderIgnoreManagerPanel(m *AppModel, outerW, innerW, innerH int, borderColor lipgloss.Color) string {
+	var rules []detect.IgnoreRule
+	if m.ignoreList != nil {
+		rules = m.ignoreList.Rules()
+	}
+	srcLabel := ".vigilignore"
+	if m.readOnly {
+		srcLabel = "in-memory"
+	}
+	hdrLeft := styleAmberText.Bold(true).Render("MUTED RULES") +
+		styleDim.Render("  ·  ") +
+		styleMuted.Render(srcLabel)
+	hdrRight := styleDim.Render(fmt.Sprintf("%d rules", len(rules)))
+
+	var b strings.Builder
+	b.WriteString(lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(joinLeftRight(hdrLeft, hdrRight, innerW)))
+	b.WriteString("\n")
+	b.WriteString(styleHairline.Render(strings.Repeat("─", innerW)))
+	b.WriteString("\n")
+
+	if len(rules) == 0 {
+		b.WriteString(styleDim.Render("no muted rules active · press esc to close"))
+		return panelStyleBorder(outerW, innerH, borderColor).Render(clampLines(b.String(), innerH))
+	}
+
+	maxRows := (innerH - 4) / 3
+	if maxRows < 1 {
+		maxRows = 1
+	}
+	start := ignoreWindowStart(len(rules), m.ignoreIdx, innerH)
+	end := start + maxRows
+	if end > len(rules) {
+		end = len(rules)
+	}
+
+	var rows []string
+	for i := start; i < end; i++ {
+		r := rules[i]
+		selected := i == m.ignoreIdx
+		gutter := "  "
+		rawSt := styleSecondary
+		if selected {
+			gutter = styleCrimsonText.Render("▎ ")
+			rawSt = styleText.Bold(true)
+		}
+		line1 := lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(gutter + rawSt.Render(truncateDisplay(r.Raw, innerW-3)))
+		noteText := r.Note
+		if noteText == "" {
+			noteText = "(no description)"
+		}
+		line2 := lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(gutter + styleDim.Render(truncateDisplay(noteText, innerW-3)))
+		block := line1 + "\n" + line2
+		st := lipgloss.NewStyle().Width(innerW).MaxWidth(innerW).MaxHeight(2)
+		if selected {
+			st = st.Background(colorSelected)
+		}
+		rows = append(rows, st.Render(block))
+	}
+	body := strings.Join(rows, "\n"+styleHairline.Render(strings.Repeat("─", innerW))+"\n")
+	hint := styleDim.Render("enter/d unmute selected  ·  D clear all  ·  u/esc close")
+	b.WriteString(body)
+	b.WriteString("\n")
+	b.WriteString(styleHairline.Render(strings.Repeat("─", innerW)))
+	b.WriteString("\n")
+	b.WriteString(lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(hint))
+
+	return panelStyleBorder(outerW, innerH, borderColor).Render(clampLines(b.String(), innerH))
 }
 
 func renderPromptPreviewPanel(m *AppModel, inc *Incident, outerW, innerW, innerH int, borderColor lipgloss.Color) string {

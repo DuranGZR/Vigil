@@ -297,6 +297,75 @@ func TestIgnoreListLoadSaveAndMatch(t *testing.T) {
 	}
 }
 
+func TestIgnoreListRulesRemoveAndClear(t *testing.T) {
+	path := filepath.Join(t.TempDir(), IgnoreFileName)
+	content := "# OTel collector unreachable\nsig:1111222233334444\n\n# noisy healthcheck\nre:health.*timeout\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	il, err := LoadIgnoreFile(path)
+	if err != nil {
+		t.Fatalf("LoadIgnoreFile failed: %v", err)
+	}
+	rules := il.Rules()
+	if len(rules) != 2 || rules[0].Note != "OTel collector unreachable" || rules[1].Raw != "re:health.*timeout" {
+		t.Fatalf("unexpected rules: %+v", rules)
+	}
+
+	// Non-persistent remove updates memory only.
+	if err := il.RemoveRule("sig:1111222233334444", false); err != nil {
+		t.Fatal(err)
+	}
+	if il.Matches(ErrorEvent{Signature: "1111222233334444"}) {
+		t.Fatal("expected signature unmuted in memory")
+	}
+	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "sig:1111222233334444") {
+		t.Fatal("expected disk file untouched when persist=false")
+	}
+
+	// Reload and persist removal.
+	il, _ = LoadIgnoreFile(path)
+	if err := il.RemoveRule("sig:1111222233334444", true); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); strings.Contains(string(data), "sig:1111222233334444") || !strings.Contains(string(data), "re:health.*timeout") {
+		t.Fatalf("unexpected persisted file after RemoveRule: %q", string(data))
+	}
+
+	// Clear removes empty .vigilignore cleanly.
+	if err := il.Clear(true); err != nil {
+		t.Fatal(err)
+	}
+	if il.Len() != 0 {
+		t.Fatalf("expected 0 rules after Clear, got %d", il.Len())
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("expected .vigilignore removed after Clear, stat err=%v", err)
+	}
+}
+
+func TestGateResetAndResetAll(t *testing.T) {
+	now := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+	gate := NewGate(60*time.Second, 5, func() time.Time { return now })
+
+	if d := gate.Evaluate("sig-x"); !d.AllowLLM {
+		t.Fatal("expected initial sig-x allowed")
+	}
+	if d := gate.Evaluate("sig-x"); d.AllowLLM {
+		t.Fatal("expected second sig-x inside cooldown suppressed")
+	}
+	gate.Reset("sig-x")
+	if d := gate.Evaluate("sig-x"); !d.AllowLLM || d.Count != 1 {
+		t.Fatalf("expected sig-x allowed fresh after Reset, got %+v", d)
+	}
+
+	_ = gate.Evaluate("sig-y")
+	gate.ResetAll()
+	if gate.Count("sig-x") != 0 || gate.Count("sig-y") != 0 {
+		t.Fatalf("expected all counts reset after ResetAll, got x=%d y=%d", gate.Count("sig-x"), gate.Count("sig-y"))
+	}
+}
+
 func TestNormalizeOTelAndLog4jTimestamps(t *testing.T) {
 	otel1 := "[otel.javaagent 2026-12-30 14:42:17:605 +0000] [OkHttp http://localhost:4318/...] ERROR io.opentelemetry.exporter.otlp.internal.HttpExporter - Failed to export 10 metrics. The request could not be executed."
 	otel2 := "[otel.javaagent 2026-12-30 14:43:19:012 +0000] [OkHttp http://localhost:4318/...] ERROR io.opentelemetry.exporter.otlp.internal.HttpExporter - Failed to export 12 metrics. The request could not be executed."

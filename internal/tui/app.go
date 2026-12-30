@@ -143,6 +143,9 @@ type AppModel struct {
 	promptPreviewOpen bool
 	promptScroll      int
 
+	ignoreManagerOpen bool
+	ignoreIdx         int
+
 	filterOpen  bool
 	filterInput textinput.Model
 	filterQuery string
@@ -548,6 +551,9 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.followUpOpen {
 			return m.handleFollowUpKey(msg)
 		}
+		if m.ignoreManagerOpen {
+			return m.handleIgnoreManagerKey(msg)
+		}
 		if m.promptPreviewOpen {
 			return m.handlePromptPreviewKey(msg)
 		}
@@ -666,6 +672,20 @@ func (m *AppModel) handleCockpitKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.fetchHistoryCmd()
 	case "i":
 		return m, m.ignoreSelectedCmd()
+	case "d":
+		return m, m.dismissSelectedCmd()
+	case "D":
+		return m, m.clearAllIncidentsCmd()
+	case "u":
+		if m.ignoreList == nil || m.ignoreList.Len() == 0 {
+			return m, m.setFlash("no muted rules in .vigilignore", false)
+		}
+		m.ignoreManagerOpen = true
+		m.ignoreIdx = 0
+		m.promptPreviewOpen = false
+		m.followUpOpen = false
+		m.focusedPane = paneDiagnosis
+		return m, nil
 	case "/":
 		m.filterOpen = true
 		m.filterInput.SetValue(m.filterQuery)
@@ -774,7 +794,7 @@ func (m *AppModel) ignoreSelectedCmd() tea.Cmd {
 	note := inc.Event.Headline
 	if m.ignoreList != nil {
 		if m.readOnly {
-			m.ignoreList.AddMemorySignature(sig)
+			m.ignoreList.AddMemorySignatureWithNote(sig, note)
 		} else if err := m.ignoreList.AddSignature(sig, note); err != nil {
 			return m.setFlash("ignore failed: "+err.Error(), true)
 		}
@@ -786,7 +806,92 @@ func (m *AppModel) ignoreSelectedCmd() tea.Cmd {
 	if len(short) > 8 {
 		short = short[:8]
 	}
-	return m.setFlash("ignored "+short+" (.vigilignore)", false)
+	return m.setFlash("ignored "+short+" (.vigilignore · u=manage)", false)
+}
+
+func (m *AppModel) dismissSelectedCmd() tea.Cmd {
+	if len(m.incidents) == 0 || m.selectedIdx < 0 || m.selectedIdx >= len(m.incidents) {
+		return m.setFlash("no incident selected", true)
+	}
+	inc := m.incidents[m.selectedIdx]
+	sig := inc.Event.Signature
+	svc := inc.Event.Service
+	m.incidents = append(m.incidents[:m.selectedIdx], m.incidents[m.selectedIdx+1:]...)
+	m.gate.Reset(sig)
+	m.rebuildSigIndex()
+	m.ensureValidSelection()
+	m.diagScroll = 0
+	m.diagHScroll = 0
+	return m.setFlash("resolved "+svc+" (re-alerts if it recurs)", false)
+}
+
+func (m *AppModel) clearAllIncidentsCmd() tea.Cmd {
+	if len(m.incidents) == 0 {
+		return m.setFlash("no incidents to clear", false)
+	}
+	m.incidents = nil
+	m.sigIndex = make(map[string]int)
+	m.selectedIdx = 0
+	m.diagScroll = 0
+	m.diagHScroll = 0
+	m.promptPreviewOpen = false
+	m.followUpOpen = false
+	m.gate.ResetAll()
+	return m.setFlash("cleared all incidents", false)
+}
+
+func (m *AppModel) handleIgnoreManagerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	rules := m.ignoreList.Rules()
+	switch msg.String() {
+	case "q", "ctrl+c":
+		m.shutdown()
+		return m, tea.Quit
+	case "u", "esc":
+		m.ignoreManagerOpen = false
+		return m, nil
+	case "up", "k":
+		if m.ignoreIdx > 0 {
+			m.ignoreIdx--
+		}
+	case "down", "j":
+		if m.ignoreIdx < len(rules)-1 {
+			m.ignoreIdx++
+		}
+	case "enter", "d", "x", "backspace":
+		if len(rules) == 0 || m.ignoreIdx >= len(rules) {
+			return m, nil
+		}
+		raw := rules[m.ignoreIdx].Raw
+		if err := m.ignoreList.RemoveRule(raw, !m.readOnly); err != nil {
+			return m, m.setFlash("unmute failed: "+err.Error(), true)
+		}
+		if strings.HasPrefix(raw, "sig:") {
+			m.gate.Reset(strings.TrimPrefix(raw, "sig:"))
+		}
+		rem := m.ignoreList.Len()
+		if m.ignoreIdx >= rem && rem > 0 {
+			m.ignoreIdx = rem - 1
+		}
+		short := raw
+		if len(short) > 16 {
+			short = short[:16] + "…"
+		}
+		if rem == 0 {
+			m.ignoreManagerOpen = false
+			m.ignoreIdx = 0
+			return m, m.setFlash("unmuted "+short+" · 0 rules left", false)
+		}
+		return m, m.setFlash("unmuted "+short, false)
+	case "D":
+		if err := m.ignoreList.Clear(!m.readOnly); err != nil {
+			return m, m.setFlash("clear failed: "+err.Error(), true)
+		}
+		m.gate.ResetAll()
+		m.ignoreManagerOpen = false
+		m.ignoreIdx = 0
+		return m, m.setFlash("cleared all muted rules", false)
+	}
+	return m, nil
 }
 
 func (m *AppModel) rebuildSigIndex() {
@@ -992,6 +1097,20 @@ func (m *AppModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			dir = -1
 		}
 		isHoriz := msg.Shift || msg.Button == tea.MouseButtonWheelLeft || msg.Button == tea.MouseButtonWheelRight
+		if m.ignoreManagerOpen && (hovered == paneDiagnosis || m.zoomed) {
+			rules := m.ignoreList.Rules()
+			if len(rules) > 0 {
+				next := m.ignoreIdx + dir
+				if next < 0 {
+					next = 0
+				}
+				if next >= len(rules) {
+					next = len(rules) - 1
+				}
+				m.ignoreIdx = next
+			}
+			return m, nil
+		}
 		if m.promptPreviewOpen && (hovered == paneDiagnosis || m.zoomed) {
 			if isHoriz {
 				m.panPane(paneDiagnosis, dir)
@@ -1037,6 +1156,22 @@ func (m *AppModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 	hovered := lay.paneAt(msg.X, msg.Y)
 	m.focusedPane = hovered
+
+	// Click directly on a rule row inside the Muted Rules Manager.
+	if m.ignoreManagerOpen && (hovered == paneDiagnosis || m.zoomed) && m.ignoreList != nil {
+		rules := m.ignoreList.Rules()
+		// Inside panel: header(1) + topBorder(1) + "MUTED RULES"(1) + hairline(1) = 4 rows.
+		relY := msg.Y - 4
+		if relY >= 0 && len(rules) > 0 {
+			innerH := lay.bodyH - 2
+			start := ignoreWindowStart(len(rules), m.ignoreIdx, innerH)
+			idx := start + relY/3
+			if idx >= 0 && idx < len(rules) {
+				m.ignoreIdx = idx
+			}
+		}
+		return m, nil
+	}
 
 	// Click directly on an incident row to select it.
 	if hovered == paneIncidents && !m.filterOpen {
@@ -1198,6 +1333,8 @@ func (m *AppModel) attachTarget(t docker.Target) tea.Cmd {
 	m.confirmRestartTarget = ""
 	m.promptPreviewOpen = false
 	m.promptScroll = 0
+	m.ignoreManagerOpen = false
+	m.ignoreIdx = 0
 	m.focusedPane = paneIncidents
 	m.zoomed = false
 	m.dragging = dragNone

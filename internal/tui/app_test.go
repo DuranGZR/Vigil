@@ -724,3 +724,87 @@ func TestCockpitMouseScrollDragResizeAndZoom(t *testing.T) {
 		t.Fatalf("expected layout reset, got left=%d inc=%d hs=(%d,%d,%d)", m.leftSplitPct, m.incSplitPct, m.incHScroll, m.streamHScroll, m.diagHScroll)
 	}
 }
+
+func TestDismissClearAndUnignoreManager(t *testing.T) {
+	dir := t.TempDir()
+	fakeDocker := &docker.FakeReader{
+		Targets: []docker.Target{{
+			Kind:       docker.TargetKindContainer,
+			Name:       "backend",
+			Containers: []docker.ContainerInfo{{ID: "c1", Name: "backend"}},
+		}},
+	}
+	m := NewAppModel(context.Background(), Options{
+		Config:     config.Default(),
+		Docker:     fakeDocker,
+		Notifier:   notify.NewDispatcher(false, false, nil),
+		SourceRoot: dir,
+	})
+	m.width = 120
+	m.height = 34
+	m.mode = modeCockpit
+	m.activeTarget = &fakeDocker.Targets[0]
+
+	ev1 := detect.ErrorEvent{ID: "e1", Signature: "sig-one-11111111", ContainerID: "c1", Service: "backend", Severity: detect.SeverityError, Headline: "otel connection refused", Timestamp: time.Now()}
+	ev2 := detect.ErrorEvent{ID: "e2", Signature: "sig-two-22222222", ContainerID: "c1", Service: "backend", Severity: detect.SeverityError, Headline: "db pool exhausted", Timestamp: time.Now()}
+	var cmds []tea.Cmd
+	m.recordErrorEvent(ev1, &cmds)
+	m.recordErrorEvent(ev2, &cmds)
+
+	// 1. [d] resolves selected incident without adding it to .vigilignore.
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	if len(m.incidents) != 1 || m.incidents[0].Event.Signature != ev2.Signature {
+		t.Fatalf("expected ev1 resolved and ev2 remaining, got %+v", m.incidents)
+	}
+	if m.ignoreList.Len() != 0 {
+		t.Fatalf("expected .vigilignore untouched on resolve, got %d rules", m.ignoreList.Len())
+	}
+	// If ev1 recurs, it must re-appear immediately because cooldown was reset.
+	m.recordErrorEvent(ev1, &cmds)
+	if len(m.incidents) != 2 {
+		t.Fatalf("expected resolved ev1 to re-appear on recurrence, got %d incidents", len(m.incidents))
+	}
+
+	// 2. [D] clears all incidents without muting them.
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'D'}})
+	if len(m.incidents) != 0 {
+		t.Fatalf("expected 0 incidents after [D], got %d", len(m.incidents))
+	}
+	m.recordErrorEvent(ev1, &cmds)
+	if len(m.incidents) != 1 {
+		t.Fatalf("expected ev1 to re-appear after [D], got %d", len(m.incidents))
+	}
+
+	// 3. [i] mutes ev1 to .vigilignore and empty state shows muted hint.
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	if len(m.incidents) != 0 || m.ignoreList.Len() != 1 {
+		t.Fatalf("expected 0 incidents and 1 muted rule, got inc=%d rules=%d", len(m.incidents), m.ignoreList.Len())
+	}
+	view := m.View()
+	if !strings.Contains(view, "1 muted in .vigilignore") || !strings.Contains(view, "press u to manage muted rules") {
+		t.Fatalf("expected muted hint in empty INCIDENTS panel, got:\n%s", view)
+	}
+
+	// 4. [u] opens MUTED RULES manager even when INCIDENTS is empty.
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
+	if !m.ignoreManagerOpen {
+		t.Fatal("expected ignoreManagerOpen=true on 'u'")
+	}
+	uView := m.View()
+	if !strings.Contains(uView, "MUTED RULES") || !strings.Contains(uView, "sig:sig-one-11111111") {
+		t.Fatalf("expected MUTED RULES panel with rule, got:\n%s", uView)
+	}
+
+	// 5. Enter unmutes the rule, removes .vigilignore, closes manager, and lets ev1 alert again.
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.ignoreManagerOpen || m.ignoreList.Len() != 0 {
+		t.Fatalf("expected manager closed and 0 rules left, open=%v len=%d", m.ignoreManagerOpen, m.ignoreList.Len())
+	}
+	if _, err := os.Stat(filepath.Join(dir, detect.IgnoreFileName)); !os.IsNotExist(err) {
+		t.Fatalf("expected .vigilignore deleted when last rule unmuted, err=%v", err)
+	}
+	m.recordErrorEvent(ev1, &cmds)
+	if len(m.incidents) != 1 {
+		t.Fatalf("expected ev1 to alert again after unmute, got %d incidents", len(m.incidents))
+	}
+}
