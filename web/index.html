@@ -35,13 +35,20 @@
           <button type="button" data-lang="en" class="active">EN</button>
           <button type="button" data-lang="tr">TR</button>
         </div>
-        <a class="gh-btn" id="githubNavBtn" href="https://github.com/YOUR_USERNAME/vigil" target="_blank" rel="noopener">
+        <a class="gh-btn" id="githubNavBtn" href="https://github.com/DuranGZR/Vigil" target="_blank" rel="noopener">
           <span>GitHub</span>
           <kbd>G</kbd>
         </a>
       </div>
     </div>
   </header>
+
+  <nav class="mobile-nav" aria-label="Mobile sections">
+    <a href="#story" data-section="story"><span class="idx">[01]</span><span data-i18n="nav.story">story</span></a>
+    <a href="#demo" data-section="demo"><span class="idx">[02]</span><span data-i18n="nav.demo">demo</span></a>
+    <a href="#architecture" data-section="architecture"><span class="idx">[03]</span><span data-i18n="nav.archShort">arch</span></a>
+    <a href="#keys" data-section="keys"><span class="idx">[04]</span><span data-i18n="nav.keys">keys</span></a>
+  </nav>
 
   <main class="page-shell" id="top">
     <!-- ==================== HERO ==================== -->
@@ -71,7 +78,7 @@
             <button type="button" data-install="src">Source</button>
           </div>
           <div class="install-row">
-            <code id="installCmd">go install github.com/YOUR_USERNAME/vigil/cmd/vigil@latest</code>
+            <code id="installCmd">go install github.com/DuranGZR/Vigil/cmd/vigil@latest</code>
             <button type="button" class="copy-btn" id="copyInstallBtn">
               <span data-i18n="hero.copy">copy</span>
               <kbd>C</kbd>
@@ -94,8 +101,8 @@
       <!-- Interactive 2-panel Obsidian TUI Cockpit -->
       <div class="cockpit-wrap reveal in">
         <div class="cockpit-hint-bar">
-          <span data-i18n="tui.hint">Interactive cockpit — click incidents, filter with /, preview [p], or copy real Fix Prompt [y].</span>
-          <span>Obsidian Minimal · 2-panel live view</span>
+          <span data-i18n="tui.hint">Interactive cockpit — click incidents, press j/k, /, p, or y to copy real Fix Prompt.</span>
+          <span data-i18n="tui.badge">Obsidian Minimal · 2-panel live view</span>
         </div>
 
         <div class="cockpit-frame" id="heroCockpit">
@@ -119,14 +126,14 @@
           <div class="tui-grid">
             <div class="tui-left">
               <div class="tui-panel-label">
-                <span>INCIDENTS &nbsp;<span id="incCount">3</span></span>
-                <input type="text" class="tui-filter-input" id="tuiFilter" placeholder="/ filter..." aria-label="Filter incidents" />
+                <span><span data-i18n="tui.incidents">INCIDENTS</span> &nbsp;<span id="incCount">3</span></span>
+                <input type="text" class="tui-filter-input" id="tuiFilter" placeholder="/ filter..." data-i18n-placeholder="tui.filterPh" aria-label="Filter incidents" />
               </div>
               <div class="tui-incidents" id="tuiIncidents"></div>
 
               <div class="tui-stream">
                 <div class="tui-panel-label">
-                  <span>STREAM &nbsp;live</span>
+                  <span data-i18n="tui.stream">STREAM  live</span>
                   <span>ring 500</span>
                 </div>
                 <div class="tui-stream-lines" id="tuiStream">
@@ -148,10 +155,10 @@
               <div class="tui-prompt-bar">
                 <span class="tag">AI FIX PROMPT</span>
                 <div class="tui-prompt-actions">
-                  <button type="button" class="tui-act-btn primary" id="btnCopyFull">[y] copy full</button>
-                  <button type="button" class="tui-act-btn" id="btnCopyCompact">[Y] compact</button>
-                  <button type="button" class="tui-act-btn" id="btnPreview">[p] preview</button>
-                  <button type="button" class="tui-act-btn" id="btnFollowUp">[?] follow-up</button>
+                  <button type="button" class="tui-act-btn primary" id="btnCopyFull" data-i18n="tui.btnFull">[y] copy full</button>
+                  <button type="button" class="tui-act-btn" id="btnCopyCompact" data-i18n="tui.btnCompact">[Y] compact</button>
+                  <button type="button" class="tui-act-btn" id="btnPreview" data-i18n="tui.btnPreview">[p] preview</button>
+                  <button type="button" class="tui-act-btn" id="btnFollowUp" data-i18n="tui.btnFollowUp">[?] follow-up</button>
                 </div>
               </div>
             </div>
@@ -159,12 +166,12 @@
 
           <div class="tui-footer">
             <div class="tui-keys">
-              <button type="button" data-tui-action="next"><span>↑/↓</span> select</button>
-              <button type="button" data-tui-action="copy"><span>y</span> copy full</button>
-              <button type="button" data-tui-action="compact"><span>Y</span> compact</button>
-              <button type="button" data-tui-action="preview"><span>p</span> preview</button>
-              <button type="button" data-tui-action="followup"><span>?</span> follow-up</button>
-              <button type="button" data-tui-action="filter"><span>/</span> filter</button>
+              <button type="button" data-tui-action="next"><span>j/k</span> <b style="font-weight:400;" data-i18n="tui.kSelect">select</b></button>
+              <button type="button" data-tui-action="copy"><span>y</span> <b style="font-weight:400;" data-i18n="tui.kCopy">copy full</b></button>
+              <button type="button" data-tui-action="compact"><span>Y</span> <b style="font-weight:400;" data-i18n="tui.kCompact">compact</b></button>
+              <button type="button" data-tui-action="preview"><span>p</span> <b style="font-weight:400;" data-i18n="tui.kPreview">preview</b></button>
+              <button type="button" data-tui-action="followup"><span>?</span> <b style="font-weight:400;" data-i18n="tui.kFollow">follow-up</b></button>
+              <button type="button" data-tui-action="filter"><span>/</span> <b style="font-weight:400;" data-i18n="tui.kFilter">filter</b></button>
             </div>
             <span data-i18n="tui.readOnly">100% read-only · secret redaction active</span>
           </div>
@@ -349,15 +356,20 @@
             </div>
             <div class="ba-pane ba-after" id="baAfter">
               <div class="ba-after-inner">
-                <div class="ba-after-title">● DIAGNOSED · 3 READ-ONLY TOOLS · 685 TOKENS</div>
-                <div class="ba-after-root">calculateTotal() crashes when cart.promo is undefined on /checkout.</div>
-                <div class="diag-code" style="margin-bottom:12px;">
-                  <div class="cl"><span class="gutter">41</span><span>const shipping = subtotal &gt; 500 ? 0 : 39</span></div>
-                  <div class="cl hit"><span class="gutter">&gt;&gt;&gt;</span><span>const finalTotal = subtotal + shipping - cart.promo.discount</span></div>
-                  <div class="cl"><span class="gutter">43</span><span>return Math.max(0, finalTotal)</span></div>
+                <div class="ba-after-col">
+                  <div class="ba-after-title" data-i18n="demo.afterDiag">● DIAGNOSED · 3 READ-ONLY TOOLS · 685 TOKENS</div>
+                  <div class="ba-after-root">calculateTotal() crashes when cart.promo is undefined on /checkout.</div>
+                  <div style="color:#10b981;margin-bottom:6px;">✓ git_diff pinpointed removed optional chaining in checkout.ts:19</div>
+                  <div style="color:#a1a1aa;" data-i18n="demo.afterHint">→ Press [y] to paste the full Markdown prompt into Cursor / Claude Code / Codex</div>
                 </div>
-                <div style="color:#10b981;">✓ git_diff pinpointed removed optional chaining in checkout.ts:19</div>
-                <div style="color:#a1a1aa;">→ Press [y] to paste the full Markdown prompt into Cursor / Claude Code / Codex</div>
+                <div class="ba-after-col">
+                  <div class="diag-code">
+                    <div class="cl"><span class="gutter">41</span><span>const shipping = subtotal &gt; 500 ? 0 : 39</span></div>
+                    <div class="cl hit"><span class="gutter">&gt;&gt;&gt;</span><span>const finalTotal = subtotal + shipping - cart.promo.discount</span></div>
+                    <div class="cl"><span class="gutter">43</span><span>return Math.max(0, finalTotal)</span></div>
+                  </div>
+                  <div class="ba-after-verify">verify: npm test -- orders.spec.ts</div>
+                </div>
               </div>
             </div>
             <div class="ba-divider" id="baDivider"></div>
@@ -388,7 +400,7 @@
             </div>
             <div class="player-side">
               <div class="toast-mock" id="playerToast">
-                <div class="t-k">Windows Toast Notification</div>
+                <div class="t-k" data-i18n="player.toastTitle">Windows Toast Notification</div>
                 <div class="t-v">vigil [api] ERROR</div>
                 <div style="color:#a1a1aa;margin-top:4px;">calculateTotal() crashes on /checkout (src/orders.ts:42)</div>
               </div>
@@ -405,10 +417,10 @@
               <input type="range" min="0" max="30" step="0.2" value="0" id="playerScrub" aria-label="Walkthrough timeline" />
             </div>
             <div class="chapter-jumps">
-              <button type="button" data-jump="0" class="active">0:00 Watch</button>
-              <button type="button" data-jump="7">0:07 Crash</button>
-              <button type="button" data-jump="14">0:14 Detective</button>
-              <button type="button" data-jump="22">0:22 Prompt</button>
+              <button type="button" data-jump="0" class="active" data-i18n="jump.watch">0:00 Watch</button>
+              <button type="button" data-jump="7" data-i18n="jump.crash">0:07 Crash</button>
+              <button type="button" data-jump="14" data-i18n="jump.detective">0:14 Detective</button>
+              <button type="button" data-jump="22" data-i18n="jump.prompt">0:22 Prompt</button>
             </div>
           </div>
         </div>
@@ -434,7 +446,7 @@
         <!-- Cell 1 -->
         <div class="bp-cell reveal">
           <div class="bp-cell-top">
-            <div class="bp-idx">01 · NOISE CONTROL</div>
+            <div class="bp-idx" data-i18n="bp1.idx">01 · NOISE CONTROL</div>
             <h4 data-i18n="bp1.title">Storm Protection</h4>
             <p data-i18n="bp1.body">SHA-256 deduplication, 60s cooldown, 5/min LLM circuit breaker, .vigilignore rules, and live 12×10s sparklines stop crash loops from burning quota.</p>
           </div>
@@ -447,21 +459,21 @@
         <!-- Cell 2 -->
         <div class="bp-cell reveal reveal-delay-1">
           <div class="bp-cell-top">
-            <div class="bp-idx">02 · PRIVACY</div>
+            <div class="bp-idx" data-i18n="bp2.idx">02 · PRIVACY</div>
             <h4 data-i18n="bp2.title">Security by Default</h4>
             <p data-i18n="bp2.body">Scrubs API keys, JWTs, Bearer tokens, URL passwords, and PEM blocks before LLM calls or clipboard copies. Symlink and .env reads are strictly denied.</p>
           </div>
           <div class="bp-artifact">
             <div id="redactSample">Authorization: Bearer <span class="redact-badge">[REDACTED]</span></div>
             <div>.env / *.pem / ../escape → <span class="blocked-badge">BLOCKED</span></div>
-            <button type="button" class="mini-toggle" id="redactToggle">show raw sample</button>
+            <button type="button" class="mini-toggle" id="redactToggle" data-i18n="bp2.showRaw">show raw sample</button>
           </div>
         </div>
 
         <!-- Cell 3 -->
         <div class="bp-cell reveal reveal-delay-2">
           <div class="bp-cell-top">
-            <div class="bp-idx">03 · TELEMETRY</div>
+            <div class="bp-idx" data-i18n="bp3.idx">03 · TELEMETRY</div>
             <h4 data-i18n="bp3.title">CPU / RAM &amp; OOM Guard</h4>
             <p data-i18n="bp3.body">Streams live container resource metrics alongside logs and raises early-warning incidents before the kernel kills your container at 90% / 95% memory.</p>
           </div>
@@ -475,7 +487,7 @@
         <!-- Cell 4 -->
         <div class="bp-cell reveal">
           <div class="bp-cell-top">
-            <div class="bp-idx">04 · PROVIDERS</div>
+            <div class="bp-idx" data-i18n="bp4.idx">04 · PROVIDERS</div>
             <h4 data-i18n="bp4.title">Bring Any LLM</h4>
             <p data-i18n="bp4.body">Provider-agnostic OpenAI-compatible client. Start free with Gemini AI Studio, run completely offline with Ollama, or plug in OpenAI and OpenRouter.</p>
           </div>
@@ -494,7 +506,7 @@ GEMINI_API_KEY=AIza...</div>
         <!-- Cell 5 -->
         <div class="bp-cell reveal reveal-delay-1">
           <div class="bp-cell-top">
-            <div class="bp-idx">05 · MEMORY</div>
+            <div class="bp-idx" data-i18n="bp5.idx">05 · MEMORY</div>
             <h4 data-i18n="bp5.title">Session History</h4>
             <p data-i18n="bp5.body">Every diagnosis is persisted as a redacted Markdown report under .vigil/history/ so you never lose a root cause when you close the terminal.</p>
           </div>
@@ -509,7 +521,7 @@ GEMINI_API_KEY=AIza...</div>
         <!-- Cell 6 -->
         <div class="bp-cell reveal reveal-delay-2">
           <div class="bp-cell-top">
-            <div class="bp-idx">06 · NATIVE</div>
+            <div class="bp-idx" data-i18n="bp6.idx">06 · NATIVE</div>
             <h4 data-i18n="bp6.title">Cross-Platform Go</h4>
             <p data-i18n="bp6.body">Compiles to a fast single binary with Windows WinRT Toast alerts, hidden-window UTF-8 clipboard, WSL2 mount translation, and macOS/Linux support.</p>
           </div>
@@ -539,21 +551,30 @@ GEMINI_API_KEY=AIza...</div>
 
       <div class="qs-grid reveal">
         <div class="qs-step">
-          <span class="snum">STEP 01</span>
+          <div class="qs-head">
+            <span class="snum" data-i18n="qs1.num">STEP 01</span>
+            <button type="button" class="copy-btn qs-copy" data-copy-target="qsCode1"><span data-i18n="hero.copy">copy</span></button>
+          </div>
           <h4 data-i18n="qs1.title">Install Binary</h4>
-          <div class="qs-code">go install github.com/YOUR_USERNAME/vigil/cmd/vigil@latest</div>
+          <div class="qs-code" id="qsCode1">go install github.com/DuranGZR/Vigil/cmd/vigil@latest</div>
         </div>
         <div class="qs-step">
-          <span class="snum">STEP 02</span>
+          <div class="qs-head">
+            <span class="snum" data-i18n="qs2.num">STEP 02</span>
+            <button type="button" class="copy-btn qs-copy" data-copy-target="qsCode2"><span data-i18n="hero.copy">copy</span></button>
+          </div>
           <h4 data-i18n="qs2.title">Set Key Once Globally</h4>
-          <div class="qs-code"># %APPDATA%\vigil\.env or ~/.vigil/.env
+          <div class="qs-code" id="qsCode2"># %APPDATA%\vigil\.env or ~/.vigil/.env
 GEMINI_API_KEY=AIza...
 VIGIL_MODEL=gemini-2.5-flash</div>
         </div>
         <div class="qs-step">
-          <span class="snum">STEP 03</span>
+          <div class="qs-head">
+            <span class="snum" data-i18n="qs3.num">STEP 03</span>
+            <button type="button" class="copy-btn qs-copy" data-copy-target="qsCode3"><span data-i18n="hero.copy">copy</span></button>
+          </div>
           <h4 data-i18n="qs3.title">Attach &amp; Watch</h4>
-          <div class="qs-code">cd my-docker-project
+          <div class="qs-code" id="qsCode3">cd my-docker-project
 vigil</div>
         </div>
       </div>
@@ -581,10 +602,13 @@ vigil</div>
       <strong>vigil</strong>
       <span>v0.2.0</span>
       <span>MIT License</span>
+      <span>·</span>
+      <a href="https://durangezer.com" target="_blank" rel="noopener">durangezer.com</a>
     </div>
     <div class="footer-right">
       <a href="#top" data-i18n="foot.top">Back to top ↑</a>
-      <a href="https://github.com/YOUR_USERNAME/vigil" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://durangezer.com" target="_blank" rel="noopener">Duran Gezer</a>
+      <a href="https://github.com/DuranGZR/Vigil" target="_blank" rel="noopener">GitHub</a>
       <button type="button" id="footerLangToggle">EN / TR</button>
     </div>
   </footer>

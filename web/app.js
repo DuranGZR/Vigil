@@ -4,6 +4,7 @@
       "nav.story": "story",
       "nav.demo": "demo",
       "nav.arch": "architecture",
+      "nav.archShort": "arch",
       "nav.keys": "keys",
       "hero.meta": "zero-token watchdog · read-only detective · single go binary",
       "hero.title1": "Catch Docker crashes",
@@ -12,8 +13,22 @@
       "hero.copy": "copy",
       "hero.ctaPrimary": "Scroll the Story",
       "hero.ctaSecondary": "Watch 30s Walkthrough",
-      "tui.hint": "Interactive cockpit — click incidents, filter with /, preview [p], or copy real Fix Prompt [y].",
+      "tui.hint": "Interactive cockpit — click incidents, press j/k, /, p, or y to copy real Fix Prompt.",
+      "tui.badge": "Obsidian Minimal · 2-panel live view",
       "tui.watching": "watching",
+      "tui.incidents": "INCIDENTS",
+      "tui.stream": "STREAM  live",
+      "tui.filterPh": "/ filter...",
+      "tui.btnFull": "[y] copy full",
+      "tui.btnCompact": "[Y] compact",
+      "tui.btnPreview": "[p] preview",
+      "tui.btnFollowUp": "[?] follow-up",
+      "tui.kSelect": "select",
+      "tui.kCopy": "copy full",
+      "tui.kCompact": "compact",
+      "tui.kPreview": "preview",
+      "tui.kFollow": "follow-up",
+      "tui.kFilter": "filter",
       "tui.readOnly": "100% read-only · secret redaction active",
       "story.eyebrow": "scroll narrative",
       "story.title": "Four quiet steps from crash to <em>fix prompt.</em>",
@@ -31,25 +46,43 @@
       "demo.lead": "Compare raw container noise against a structured vigil diagnosis, or play the interactive 30-second walkthrough from crash to Fix Prompt.",
       "demo.beforeLabel": "BEFORE · RAW DOCKER LOGS",
       "demo.afterLabel": "AFTER · VIGIL ROOT CAUSE & [y] PROMPT",
+      "demo.afterDiag": "● DIAGNOSED · 3 READ-ONLY TOOLS · 685 TOKENS",
+      "demo.afterHint": "→ Press [y] to paste the full Markdown prompt into Cursor / Claude Code / Codex",
       "player.title": "WALKTHROUGH · LIVE DOCKER COMPOSE SESSION (0:30)",
+      "player.toastTitle": "Windows Toast Notification",
+      "jump.watch": "0:00 Watch",
+      "jump.crash": "0:07 Crash",
+      "jump.detective": "0:14 Detective",
+      "jump.prompt": "0:22 Prompt",
       "arch.eyebrow": "blueprint",
       "arch.title": "Engineered for <em>daily production work.</em>",
       "arch.lead": "Six sharp subsystems with zero unnecessary dependencies, built in typed Go with full race-detector test coverage across all 11 packages.",
+      "bp1.idx": "01 · NOISE CONTROL",
       "bp1.title": "Storm Protection",
       "bp1.body": "SHA-256 deduplication, 60s cooldown, 5/min LLM circuit breaker, .vigilignore rules, and live 12×10s sparklines stop crash loops from burning quota.",
+      "bp2.idx": "02 · PRIVACY",
       "bp2.title": "Security by Default",
       "bp2.body": "Scrubs API keys, JWTs, Bearer tokens, URL passwords, and PEM blocks before LLM calls or clipboard copies. Symlink and .env reads are strictly denied.",
+      "bp2.showRaw": "show raw sample",
+      "bp2.applyScrub": "apply redact.Scrub()",
+      "bp3.idx": "03 · TELEMETRY",
       "bp3.title": "CPU / RAM & OOM Guard",
       "bp3.body": "Streams live container resource metrics alongside logs and raises early-warning incidents before the kernel kills your container at 90% / 95% memory.",
+      "bp4.idx": "04 · PROVIDERS",
       "bp4.title": "Bring Any LLM",
       "bp4.body": "Provider-agnostic OpenAI-compatible client. Start free with Gemini AI Studio, run completely offline with Ollama, or plug in OpenAI and OpenRouter.",
+      "bp5.idx": "05 · MEMORY",
       "bp5.title": "Session History",
       "bp5.body": "Every diagnosis is persisted as a redacted Markdown report under .vigil/history/ so you never lose a root cause when you close the terminal.",
+      "bp6.idx": "06 · NATIVE",
       "bp6.title": "Cross-Platform Go",
       "bp6.body": "Compiles to a fast single binary with Windows WinRT Toast alerts, hidden-window UTF-8 clipboard, WSL2 mount translation, and macOS/Linux support.",
       "keys.eyebrow": "quickstart & controls",
       "keys.title": "Three commands in. <em>Everything on one key.</em>",
       "keys.lead": "Configure your key once globally and run vigil from any project folder. Press any key below on your real keyboard to inspect its action.",
+      "qs1.num": "STEP 01",
+      "qs2.num": "STEP 02",
+      "qs3.num": "STEP 03",
       "qs1.title": "Install Binary",
       "qs2.title": "Set Key Once Globally",
       "qs3.title": "Attach & Watch",
@@ -59,6 +92,7 @@
       "nav.story": "hikâye",
       "nav.demo": "demo",
       "nav.arch": "mimari",
+      "nav.archShort": "mimari",
       "nav.keys": "tuşlar",
       "hero.meta": "sıfır token bekçi · salt-okunur dedektif · tek go ikili dosyası",
       "hero.title1": "Docker çökmelerini",
@@ -67,8 +101,22 @@
       "hero.copy": "kopyala",
       "hero.ctaPrimary": "Hikâyeyi Kaydır",
       "hero.ctaSecondary": "30sn Demoyu İzle",
-      "tui.hint": "İnteraktif kokpit — hatalara tıkla, / ile filtrele, [p] ile önizle veya [y] ile gerçek Fix Prompt kopyala.",
+      "tui.hint": "İnteraktif kokpit — hatalara tıkla, klavyeden j/k, /, p veya y ile gerçek Fix Prompt kopyala.",
+      "tui.badge": "Obsidian Minimal · 2 panelli canlı görünüm",
       "tui.watching": "izliyor",
+      "tui.incidents": "HATALAR",
+      "tui.stream": "AKIŞ  canlı",
+      "tui.filterPh": "/ filtrele...",
+      "tui.btnFull": "[y] tam kopyala",
+      "tui.btnCompact": "[Y] kısa",
+      "tui.btnPreview": "[p] önizle",
+      "tui.btnFollowUp": "[?] ek soru",
+      "tui.kSelect": "seç",
+      "tui.kCopy": "tam kopyala",
+      "tui.kCompact": "kısa",
+      "tui.kPreview": "önizle",
+      "tui.kFollow": "ek soru",
+      "tui.kFilter": "filtrele",
       "tui.readOnly": "%100 salt-okunur · gizli anahtar maskeleme aktif",
       "story.eyebrow": "kayıtlı anlatım",
       "story.title": "Çökmeden <em>çözüm prompt'una</em> dört sessiz adım.",
@@ -86,25 +134,43 @@
       "demo.lead": "Ham Docker log gürültüsünü yapılandırılmış vigil teşhisiyle karşılaştır veya çökmeden Fix Prompt'a giden 30 saniyelik demoyu oynat.",
       "demo.beforeLabel": "ÖNCE · HAM DOCKER LOGLARI",
       "demo.afterLabel": "SONRA · VIGIL KÖK NEDEN & [y] PROMPT",
+      "demo.afterDiag": "● TEŞHİS EDİLDİ · 3 SALT-OKUNUR ARAÇ · 685 TOKEN",
+      "demo.afterHint": "→ [y] ile tam Markdown prompt'u Cursor / Claude Code / Codex'e yapıştır",
       "player.title": "DEMO · CANLI DOCKER COMPOSE OTURUMU (0:30)",
+      "player.toastTitle": "Windows Toast Bildirimi",
+      "jump.watch": "0:00 İzleme",
+      "jump.crash": "0:07 Çökme",
+      "jump.detective": "0:14 Dedektif",
+      "jump.prompt": "0:22 Prompt",
       "arch.eyebrow": "mimari plan",
       "arch.title": "Günlük <em>üretim ortamı</em> için tasarlandı.",
       "arch.lead": "Gereksiz bağımlılık içermeyen 6 keskin alt sistem. 11 paketin tamamında yarış-durumu (-race) testleriyle doğrulanmış tipli Go mimarisi.",
+      "bp1.idx": "01 · GÜRÜLTÜ KONTROLÜ",
       "bp1.title": "Fırtına Koruması",
       "bp1.body": "SHA-256 tekilleştirme, 60sn cooldown, dakikada 5 LLM limiti, .vigilignore kuralları ve canlı 12×10sn sparkline ile kota dostu çalışır.",
+      "bp2.idx": "02 · GİZLİLİK",
       "bp2.title": "Varsayılan Güvenlik",
       "bp2.body": "API key, JWT, Bearer token, URL şifreleri ve PEM bloklarını LLM'den ve panodan önce maskeler. Symlink kaçışı ve .env okumaları engellenir.",
+      "bp2.showRaw": "ham örneği göster",
+      "bp2.applyScrub": "redact.Scrub() uygula",
+      "bp3.idx": "03 · TELEMETRİ",
       "bp3.title": "CPU / RAM & OOM Koruması",
       "bp3.body": "Container kaynak metriklerini canlı izler ve bellek %90 / %95 eşiğine ulaştığında çekirdek container'ı kapatmadan erken uyarı üretir.",
+      "bp4.idx": "04 · SAĞLAYICILAR",
       "bp4.title": "İstediğin LLM'i Bağla",
       "bp4.body": "OpenAI-uyumlu sağlayıcı bağımsız istemci. Gemini AI Studio ile ücretsiz başla, Ollama ile tamamen çevrimdışı çalış veya OpenAI/OpenRouter bağla.",
+      "bp5.idx": "05 · HAFIZA",
       "bp5.title": "Oturum Geçmişi",
       "bp5.body": "Her teşhis .vigil/history/ altına maskelenmiş Markdown raporu olarak kaydedilir; terminali kapatsan da kök neden kaybolmaz.",
+      "bp6.idx": "06 · YEREL İKİLİ",
       "bp6.title": "Çapraz Platform Go",
       "bp6.body": "Windows WinRT Toast bildirimi, penceresiz UTF-8 pano kopyalama, WSL2 mount çevirisi ve macOS/Linux desteğiyle tek hızlı ikili dosya.",
       "keys.eyebrow": "hızlı kurulum & kontrol",
       "keys.title": "Üç komutla kur. <em>Her şey tek tuşta.</em>",
       "keys.lead": "API anahtarını global dosyaya bir kez yaz ve herhangi bir proje klasöründen vigil çalıştır. Aşağıdaki tuşlara kendi klavyenden basarak işlevlerini dene.",
+      "qs1.num": "ADIM 01",
+      "qs2.num": "ADIM 02",
+      "qs3.num": "ADIM 03",
       "qs1.title": "İkili Dosyayı Kur",
       "qs2.title": "Anahtarı Global Kaydet",
       "qs3.title": "Bağlan & İzle",
@@ -225,9 +291,9 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   ];
 
   const INSTALL_CMDS = {
-    go: "go install github.com/YOUR_USERNAME/vigil/cmd/vigil@latest",
-    win: "git clone https://github.com/YOUR_USERNAME/vigil && cd vigil && go build -o bin\\vigil.exe ./cmd/vigil",
-    src: "git clone https://github.com/YOUR_USERNAME/vigil && cd vigil && make build"
+    go: "go install github.com/DuranGZR/Vigil/cmd/vigil@latest",
+    win: "git clone https://github.com/DuranGZR/Vigil && cd Vigil && go build -o bin\\vigil.exe ./cmd/vigil",
+    src: "git clone https://github.com/DuranGZR/Vigil && cd Vigil && make build"
   };
 
   const PROVIDER_SNIPPETS = {
@@ -238,10 +304,10 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   };
 
   const WALKTHROUGH_PHASES = [
-    { at: 0, phase: "00:00 · ATTACH", en: "Start vigil in a side terminal and attach directly to your Compose project without touching your containers.", tr: "Yan terminalde vigil'i başlat ve container'lara dokunmadan doğrudan Compose projenle bağlan." },
-    { at: 7, phase: "00:07 · CRASH", en: "A real TypeError hits api stdout. vigil assembles the multi-line stacktrace and fires a fail-open Windows Toast.", tr: "api servisinde gerçek bir TypeError oluşur. vigil çok satırlı stacktrace'i toplar ve Windows Toast bildirimi atar." },
-    { at: 14, phase: "00:14 · DETECTIVE", en: "Cooldown deduplicates 4 repeats into ×4 [SPIKE], then read-only tools inspect orders.ts, git_diff, and postgres logs.", tr: "Tekrarlayan 4 hata ×4 [SPIKE] olur; salt-okunur araçlar orders.ts, git_diff ve postgres loglarını inceler." },
-    { at: 22, phase: "00:22 · EXPORT [y]", en: "Root cause is isolated in 2.4s. Press [y] to copy the complete Markdown Fix Prompt straight into your coding agent.", tr: "Kök neden 2.4 saniyede çıkarılır. [y] ile tam Markdown Fix Prompt'u doğrudan kodlama ajanına yapıştır." }
+    { at: 0, phase: { en: "00:00 · ATTACH", tr: "00:00 · BAĞLAN" }, en: "Start vigil in a side terminal and attach directly to your Compose project without touching your containers.", tr: "Yan terminalde vigil'i başlat ve container'lara dokunmadan doğrudan Compose projenle bağlan." },
+    { at: 7, phase: { en: "00:07 · CRASH", tr: "00:07 · ÇÖKME" }, en: "A real TypeError hits api stdout. vigil assembles the multi-line stacktrace and fires a fail-open Windows Toast.", tr: "api servisinde gerçek bir TypeError oluşur. vigil çok satırlı stacktrace'i toplar ve Windows Toast bildirimi atar." },
+    { at: 14, phase: { en: "00:14 · DETECTIVE", tr: "00:14 · DEDEKTİF" }, en: "Cooldown deduplicates 4 repeats into ×4 [SPIKE], then read-only tools inspect orders.ts, git_diff, and postgres logs.", tr: "Tekrarlayan 4 hata ×4 [SPIKE] olur; salt-okunur araçlar orders.ts, git_diff ve postgres loglarını inceler." },
+    { at: 22, phase: { en: "00:22 · EXPORT [y]", tr: "00:22 · ÇIKTI [y]" }, en: "Root cause is isolated in 2.4s. Press [y] to copy the complete Markdown Fix Prompt straight into your coding agent.", tr: "Kök neden 2.4 saniyede çıkarılır. [y] ile tam Markdown Fix Prompt'u doğrudan kodlama ajanına yapıştır." }
   ];
 
   let lang = localStorage.getItem("vigil-lang") || "en";
@@ -265,11 +331,18 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       const key = el.getAttribute("data-i18n-html");
       if (dict[key]) el.innerHTML = dict[key];
     });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      const key = el.getAttribute("data-i18n-placeholder");
+      if (dict[key]) el.setAttribute("placeholder", dict[key]);
+    });
     document.querySelectorAll(".lang-switch button").forEach((b) => {
       b.classList.toggle("active", b.dataset.lang === lang);
     });
+    stageLabel.textContent = stageLabels[lang][currentStep];
+    renderCockpit();
     renderKeyDetail(activeKey);
     updateWalkthroughCaption(playerTime);
+    updateRedactToggleText();
   }
 
   document.querySelectorAll(".lang-switch button").forEach((b) => {
@@ -281,7 +354,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
 
   // ---------- Scroll progress & active nav ----------
   const scrollBar = document.getElementById("scrollBar");
-  const navLinks = Array.from(document.querySelectorAll(".nav-links a"));
+  const navLinks = Array.from(document.querySelectorAll(".nav-links a, .mobile-nav a"));
   let ticking = false;
   function onScroll() {
     if (ticking) return;
@@ -413,31 +486,31 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     btnFollowUp.classList.toggle("active", followUpOpen);
 
     if (previewOpen) {
-      diagTitle.textContent = "FULL AI FIX PROMPT";
-      diagMeta.textContent = "redacted · markdown";
+      diagTitle.textContent = lang === "tr" ? "TAM AI FIX PROMPT" : "FULL AI FIX PROMPT";
+      diagMeta.textContent = lang === "tr" ? "maskelendi · markdown" : "redacted · markdown";
       diagBody.innerHTML = `<pre class="diag-pre">${escapeHTML(cur.fullPrompt)}</pre>`;
       return;
     }
 
-    diagTitle.textContent = "DIAGNOSIS";
+    diagTitle.textContent = lang === "tr" ? "TEŞHİS" : "DIAGNOSIS";
     diagMeta.textContent = cur.meta;
     const codeRows = cur.code.map(([g, line, hit]) =>
       `<div class="cl ${hit ? "hit" : ""}"><span class="gutter">${g}</span><span>${escapeHTML(line)}</span></div>`
     ).join("");
     const fu = followUpOpen ? `
       <div class="tui-followup">
-        <div class="diag-heading" style="margin-top:0;">FOLLOW-UP</div>
-        <div class="qa"><strong>you</strong>Could this hit guest checkout?</div>
+        <div class="diag-heading" style="margin-top:0;">${lang === "tr" ? "EK SORU" : "FOLLOW-UP"}</div>
+        <div class="qa"><strong>${lang === "tr" ? "sen" : "you"}</strong>Could this hit guest checkout?</div>
         <div class="qa"><strong>vigil</strong>Yes — optional chaining at orders.ts:42 fixes both guest and promo-less carts.</div>
       </div>` : "";
     diagBody.innerHTML = `
-      <div class="diag-heading">SUMMARY</div>
+      <div class="diag-heading">${lang === "tr" ? "ÖZET" : "SUMMARY"}</div>
       <div class="diag-summary">${escapeHTML(cur.summary)}</div>
-      <div class="diag-heading">ROOT CAUSE</div>
+      <div class="diag-heading">${lang === "tr" ? "KÖK NEDEN" : "ROOT CAUSE"}</div>
       <div class="diag-text">${escapeHTML(cur.root)}</div>
-      <div class="diag-heading">CODE CONTEXT</div>
+      <div class="diag-heading">${lang === "tr" ? "KOD BAĞLAMI" : "CODE CONTEXT"}</div>
       <div class="diag-code">${codeRows}</div>
-      <div class="diag-heading">SUGGESTED FIX</div>
+      <div class="diag-heading">${lang === "tr" ? "ÖNERİLEN ÇÖZÜM" : "SUGGESTED FIX"}</div>
       <div class="diag-text">${escapeHTML(cur.fix)}</div>
       ${fu}
     `;
@@ -450,6 +523,14 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   tuiFilter.addEventListener("input", () => {
     filterQuery = tuiFilter.value;
     renderCockpit();
+  });
+  tuiFilter.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      tuiFilter.value = "";
+      filterQuery = "";
+      tuiFilter.blur();
+      renderCockpit();
+    }
   });
   document.getElementById("btnCopyFull").addEventListener("click", () => {
     const cur = INCIDENTS.find((i) => i.id === selectedId) || INCIDENTS[0];
@@ -501,12 +582,20 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   const stagePills = Array.from(document.querySelectorAll("[data-stage-btn]"));
   const storyRailFill = document.getElementById("storyRailFill");
   const stageLabel = document.getElementById("stageLabel");
-  const stageLabels = [
-    "01 / WATCHING · 0 TOKENS",
-    "02 / DEDUP & SPARKLINE SPIKE",
-    "03 / 5 READ-ONLY TOOLS",
-    "04 / COPYABLE FIX PROMPT [y]"
-  ];
+  const stageLabels = {
+    en: [
+      "01 / WATCHING · 0 TOKENS",
+      "02 / DEDUP & SPARKLINE SPIKE",
+      "03 / 5 READ-ONLY TOOLS",
+      "04 / COPYABLE FIX PROMPT [y]"
+    ],
+    tr: [
+      "01 / İZLEME · 0 TOKEN",
+      "02 / TEKİLLEŞTİRME & SPARKLINE",
+      "03 / 5 SALT-OKUNUR ARAÇ",
+      "04 / KOPYALANABİLİR PROMPT [y]"
+    ]
+  };
 
   function setStep(idx) {
     currentStep = Math.max(0, Math.min(3, idx));
@@ -514,7 +603,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     scenes.forEach((s, i) => s.classList.toggle("active", i === currentStep));
     stagePills.forEach((p, i) => p.classList.toggle("active", i === currentStep));
     storyRailFill.style.height = `${(currentStep + 1) * 25}%`;
-    stageLabel.textContent = stageLabels[currentStep];
+    stageLabel.textContent = stageLabels[lang][currentStep];
   }
 
   chapters.forEach((ch) => {
@@ -557,13 +646,14 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   let playerTime = 0;
   let playing = false;
   let playTimer = null;
+  let userPaused = false;
 
   function updateWalkthroughCaption(t) {
     let active = WALKTHROUGH_PHASES[0];
     for (const p of WALKTHROUGH_PHASES) {
       if (t >= p.at) active = p;
     }
-    playerPhase.textContent = active.phase;
+    playerPhase.textContent = active.phase[lang];
     playerCaption.textContent = active[lang];
     jumpBtns.forEach((b) => b.classList.toggle("active", Number(b.dataset.jump) === active.at));
   }
@@ -579,6 +669,20 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     updateWalkthroughCaption(playerTime);
   }
 
+  function startWalkthrough() {
+    if (playing) return;
+    if (playerTime >= 30) renderWalkthrough(0);
+    playing = true;
+    playerToggle.textContent = "❚❚";
+    playTimer = setInterval(() => {
+      if (playerTime >= 30) {
+        renderWalkthrough(0);
+        return;
+      }
+      renderWalkthrough(playerTime + 0.2);
+    }, 200);
+  }
+
   function stopWalkthrough() {
     playing = false;
     playerToggle.textContent = "▶";
@@ -588,19 +692,12 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
 
   playerToggle.addEventListener("click", () => {
     if (playing) {
+      userPaused = true;
       stopWalkthrough();
       return;
     }
-    if (playerTime >= 30) renderWalkthrough(0);
-    playing = true;
-    playerToggle.textContent = "❚❚";
-    playTimer = setInterval(() => {
-      if (playerTime >= 30) {
-        stopWalkthrough();
-        return;
-      }
-      renderWalkthrough(playerTime + 0.2);
-    }, 200);
+    userPaused = false;
+    startWalkthrough();
   });
 
   playerScrub.addEventListener("input", () => {
@@ -610,6 +707,22 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     b.addEventListener("click", () => renderWalkthrough(Number(b.dataset.jump)));
   });
   renderWalkthrough(16);
+
+  // Auto-play walkthrough when scrolled into view unless reduced motion or manually paused.
+  const playerFrame = document.querySelector(".player-frame");
+  if (playerFrame) {
+    const playerObs = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        if (e.isIntersecting && !userPaused) {
+          startWalkthrough();
+        } else if (!e.isIntersecting && playing) {
+          stopWalkthrough();
+        }
+      });
+    }, { threshold: 0.35 });
+    playerObs.observe(playerFrame);
+  }
 
   // ---------- 03 Blueprint Cell Spotlight & Live Micro-Artifacts ----------
   document.querySelectorAll(".bp-cell").forEach((cell) => {
@@ -640,15 +753,18 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   let showRaw = false;
   const redactSample = document.getElementById("redactSample");
   const redactToggle = document.getElementById("redactToggle");
-  redactToggle.addEventListener("click", () => {
-    showRaw = !showRaw;
+  function updateRedactToggleText() {
     if (showRaw) {
       redactSample.innerHTML = 'Authorization: Bearer <span style="color:#fb7185;">eyJhbGciOiJIUz…fake</span>';
-      redactToggle.textContent = "apply redact.Scrub()";
+      redactToggle.textContent = I18N[lang]["bp2.applyScrub"];
     } else {
       redactSample.innerHTML = 'Authorization: Bearer <span class="redact-badge">[REDACTED]</span>';
-      redactToggle.textContent = "show raw sample";
+      redactToggle.textContent = I18N[lang]["bp2.showRaw"];
     }
+  }
+  redactToggle.addEventListener("click", () => {
+    showRaw = !showRaw;
+    updateRedactToggleText();
   });
 
   // Animated OOM bar cycle
@@ -718,28 +834,78 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   }
   renderKeyBoard();
 
-  // Global keyboard listener (safe: ignores inputs)
+  // Quickstart step copy buttons
+  document.querySelectorAll(".qs-copy").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = document.getElementById(btn.dataset.copyTarget);
+      if (target) copyText(target.textContent, btn, btn.querySelector("span"));
+    });
+  });
+
+  // Global contextual keyboard listener: controls Hero TUI when visible, or Keycap Map when in #keys
+  const heroCockpit = document.getElementById("heroCockpit");
   window.addEventListener("keydown", (e) => {
     const tag = (e.target && e.target.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === "c" || e.key === "C") {
-      if (e.key === "C") {
-        copyInstallBtn.click();
-        return;
-      }
+    if (e.key === "C") {
+      copyInstallBtn.click();
+      return;
     }
     if (e.key === "g" || e.key === "G") {
       document.getElementById("githubNavBtn").focus();
       return;
     }
+
+    const r = heroCockpit ? heroCockpit.getBoundingClientRect() : null;
+    const cockpitInView = r && r.top < window.innerHeight * 0.8 && r.bottom > 120;
+    if (cockpitInView) {
+      const list = filteredIncidents();
+      if (e.key === "j" && list.length) {
+        const idx = list.findIndex((i) => i.id === selectedId);
+        selectedId = list[(idx + 1) % list.length].id;
+        previewOpen = false;
+        renderCockpit();
+        return;
+      }
+      if (e.key === "k" && list.length) {
+        const idx = list.findIndex((i) => i.id === selectedId);
+        selectedId = list[(idx - 1 + list.length) % list.length].id;
+        previewOpen = false;
+        renderCockpit();
+        return;
+      }
+      if (e.key === "/") {
+        e.preventDefault();
+        tuiFilter.focus();
+        return;
+      }
+      if (e.key === "y") {
+        document.getElementById("btnCopyFull").click();
+        return;
+      }
+      if (e.key === "Y") {
+        document.getElementById("btnCopyCompact").click();
+        return;
+      }
+      if (e.key === "p") {
+        btnPreview.click();
+        return;
+      }
+      if (e.key === "?") {
+        btnFollowUp.click();
+        return;
+      }
+    }
+
     if (KEYS.some((x) => x.k === e.key)) {
       renderKeyDetail(e.key);
     }
   });
 
-  // Initial language & direct section query/hash support (?section=story or #story)
-  applyLang(lang);
+  // Initial language (?lang=tr override supported) & direct section query/hash support
   const params = new URLSearchParams(window.location.search);
+  const urlLang = params.get("lang");
+  applyLang(urlLang === "tr" || urlLang === "en" ? urlLang : lang);
   const jumpSec = params.get("section") || window.location.hash.replace(/^#/, "");
   if (jumpSec && jumpSec !== "top") {
     const target = document.getElementById(jumpSec);

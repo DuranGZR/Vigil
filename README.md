@@ -102,12 +102,12 @@ docs/assets/         Verified TUI screenshots
 
 ```sh
 # From source
-git clone https://github.com/YOUR_USERNAME/vigil
-cd vigil
+git clone https://github.com/DuranGZR/Vigil
+cd Vigil
 go build -o bin/vigil.exe ./cmd/vigil   # or: make build
 
 # Or via go install
-go install github.com/YOUR_USERNAME/vigil/cmd/vigil@latest
+go install github.com/DuranGZR/Vigil/cmd/vigil@latest
 ```
 
 ### 2. Configure Your LLM Key Once (Global Fallback)
@@ -179,4 +179,4 @@ A standalone, zero-dependency, bilingual (**EN / TR**) scroll-storytelling showc
 
 ## License
 
-Released under the [MIT License](LICENSE).
+Released under the [MIT License](LICENSE) · Built by [Duran Gezer](https://durangezer.com).
