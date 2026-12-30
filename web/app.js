@@ -50,7 +50,7 @@
       "sc3.k3": "Auto History",
       "demo.eyebrow": "in action",
       "demo.title": "Drag the split. <em>Watch the loop.</em>",
-      "demo.tabFlow": "0:30 Live Flow",
+      "demo.tabFlow": "Live Video",
       "demo.tabCompare": "Before / After",
       "demo.beforeLabel": "BEFORE · RAW DOCKER LOGS",
       "demo.afterLabel": "AFTER · VIGIL ROOT CAUSE & [y] PROMPT",
@@ -58,12 +58,14 @@
       "demo.mobAfter": "vigil Diagnosis",
       "demo.afterDiag": "● DIAGNOSED · 3 READ-ONLY TOOLS · 685 TOKENS",
       "demo.afterHint": "→ Press [y] to paste the full Markdown prompt into Cursor / Claude Code / Codex",
-      "player.title": "WALKTHROUGH · LIVE DOCKER COMPOSE SESSION (0:30)",
+      "player.title": "WALKTHROUGH · REAL VIGIL TUI VIDEO",
       "player.toastTitle": "Windows Toast Notification",
-      "jump.watch": "0:00 Watch",
-      "jump.crash": "0:07 Crash",
-      "jump.detective": "0:14 Detective",
-      "jump.prompt": "0:22 Prompt",
+      "jump.launch": "0:00 Launch",
+      "jump.picker": "0:04 Picker",
+      "jump.watch": "0:08 Watch",
+      "jump.crash": "0:12 Crash",
+      "jump.fix": "0:17 Root Cause",
+      "jump.prompt": "0:21 [p] & [y]",
       "arch.eyebrow": "blueprint",
       "arch.title": "Engineered for <em>daily production work.</em>",
       "bp1.idx": "01 · NOISE CONTROL",
@@ -148,7 +150,7 @@
       "sc3.k3": "Otomatik Geçmiş",
       "demo.eyebrow": "canlı aksiyon",
       "demo.title": "Ayracı sürükle. <em>Döngüyü izle.</em>",
-      "demo.tabFlow": "0:30 Canlı Akış",
+      "demo.tabFlow": "Canlı Video",
       "demo.tabCompare": "Önce / Sonra",
       "demo.beforeLabel": "ÖNCE · HAM DOCKER LOGLARI",
       "demo.afterLabel": "SONRA · VIGIL KÖK NEDEN & [y] PROMPT",
@@ -156,12 +158,14 @@
       "demo.mobAfter": "vigil Teşhisi",
       "demo.afterDiag": "● TEŞHİS EDİLDİ · 3 SALT-OKUNUR ARAÇ · 685 TOKEN",
       "demo.afterHint": "→ [y] ile tam Markdown prompt'u Cursor / Claude Code / Codex'e yapıştır",
-      "player.title": "DEMO · CANLI DOCKER COMPOSE OTURUMU (0:30)",
+      "player.title": "DEMO · GERÇEK VIGIL TUI VİDEOSU",
       "player.toastTitle": "Windows Toast Bildirimi",
-      "jump.watch": "0:00 İzleme",
-      "jump.crash": "0:07 Çökme",
-      "jump.detective": "0:14 Dedektif",
-      "jump.prompt": "0:22 Prompt",
+      "jump.launch": "0:00 Başlat",
+      "jump.picker": "0:04 Seçim",
+      "jump.watch": "0:08 İzleme",
+      "jump.crash": "0:12 Çökme",
+      "jump.fix": "0:17 Kök Neden",
+      "jump.prompt": "0:21 [p] & [y]",
       "arch.eyebrow": "mimari plan",
       "arch.title": "Günlük <em>üretim ortamı</em> için tasarlandı.",
       "bp1.idx": "01 · GÜRÜLTÜ KONTROLÜ",
@@ -324,10 +328,12 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   };
 
   const WALKTHROUGH_PHASES = [
-    { at: 0, phase: { en: "00:00 · ATTACH", tr: "00:00 · BAĞLAN" }, en: "Start vigil in a side terminal and attach directly to your Compose project without touching your containers.", tr: "Yan terminalde vigil'i başlat ve container'lara dokunmadan doğrudan Compose projenle bağlan." },
-    { at: 7, phase: { en: "00:07 · CRASH", tr: "00:07 · ÇÖKME" }, en: "A real TypeError hits api stdout. vigil assembles the multi-line stacktrace and fires a fail-open Windows Toast.", tr: "api servisinde gerçek bir TypeError oluşur. vigil çok satırlı stacktrace'i toplar ve Windows Toast bildirimi atar." },
-    { at: 14, phase: { en: "00:14 · DETECTIVE", tr: "00:14 · DEDEKTİF" }, en: "Cooldown deduplicates 4 repeats into ×4 [SPIKE], then read-only tools inspect orders.ts, git_diff, and postgres logs.", tr: "Tekrarlayan 4 hata ×4 [SPIKE] olur; salt-okunur araçlar orders.ts, git_diff ve postgres loglarını inceler." },
-    { at: 22, phase: { en: "00:22 · EXPORT [y]", tr: "00:22 · ÇIKTI [y]" }, en: "Root cause is isolated in 2.4s. Press [y] to copy the complete Markdown Fix Prompt straight into your coding agent.", tr: "Kök neden 2.4 saniyede çıkarılır. [y] ile tam Markdown Fix Prompt'u doğrudan kodlama ajanına yapıştır." }
+    { at: 0, phase: { en: "00:00 · LAUNCH", tr: "00:00 · BAŞLAT" }, en: "Start vigil in a side terminal with --src . to unlock host code context and git_diff.", tr: "Yan terminalde vigil --src . çalıştırarak kod bağlamı ve git_diff desteğini aç." },
+    { at: 3.87, phase: { en: "00:04 · PICKER", tr: "00:04 · SEÇİM" }, en: "Browse running Docker Compose groups and standalone containers with ↑/↓ and press Enter to attach.", tr: "Çalışan Docker Compose projeleri ve container'lar arasında ↑/↓ ile gezin, Enter ile bağlan." },
+    { at: 8.27, phase: { en: "00:08 · WATCHING", tr: "00:08 · İZLEME" }, en: "Healthy INFO and WARN logs stream live at zero LLM tokens until a real crash hits.", tr: "Sağlıklı INFO ve WARN logları gerçek bir hata düşene kadar sıfır token ile canlı akar." },
+    { at: 12.17, phase: { en: "00:12 · CRASH & DEDUP", tr: "00:12 · ÇÖKME & DEDUP" }, en: "Repeated TypeError lines collapse into ×4 [SPIKE] while read-only tools investigate the source.", tr: "Tekrarlayan TypeError satırları ×4 [SPIKE] olarak katlanır; salt-okunur araçlar kodu inceler." },
+    { at: 16.57, phase: { en: "00:17 · ROOT CAUSE", tr: "00:17 · KÖK NEDEN" }, en: "Line 42 in src/orders.ts is isolated with the exact root cause, evidence, and suggested fix (685 tok).", tr: "src/orders.ts:42 satırı kök neden, kanıt ve önerilen çözümle birlikte çıkarılır (685 tok)." },
+    { at: 20.87, phase: { en: "00:21 · [p] PREVIEW & [y] COPY", tr: "00:21 · [p] ÖNİZLE & [y] KOPYALA" }, en: "Scroll the full Markdown AI Fix Prompt with [p]/[j] and copy it cleanly to your clipboard with [y].", tr: "[p]/[j] ile tam Markdown Fix Prompt'u incele ve [y] ile tek tuşla panoya kopyala." }
   ];
 
   let lang = localStorage.getItem("vigil-lang") || "en";
@@ -902,90 +908,129 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     });
   });
 
-  // ---------- 02 Animated 30s Walkthrough Player ----------
-  const playerLines = Array.from(document.querySelectorAll("#playerTerminal .pline"));
-  const playerToast = document.getElementById("playerToast");
+  // ---------- 02 Real HD Video Walkthrough Player ----------
+  const demoVideo = document.getElementById("demoVideo");
+  const videoWrap = document.getElementById("videoWrap");
+  const videoOverlayPlay = document.getElementById("videoOverlayPlay");
   const playerPhase = document.getElementById("playerPhase");
   const playerCaption = document.getElementById("playerCaption");
   const playerToggle = document.getElementById("playerToggle");
+  const playerFullscreen = document.getElementById("playerFullscreen");
   const playerScrub = document.getElementById("playerScrub");
   const playerFill = document.getElementById("playerFill");
   const playerClock = document.getElementById("playerClock");
   const jumpBtns = Array.from(document.querySelectorAll(".chapter-jumps button"));
   let playerTime = 0;
-  let playing = false;
-  let playTimer = null;
   let userPaused = false;
+
+  function fmtSec(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60);
+    const r = String(s % 60).padStart(2, "0");
+    return `${String(m).padStart(2, "0")}:${r}`;
+  }
+
+  function videoDuration() {
+    return demoVideo && Number.isFinite(demoVideo.duration) && demoVideo.duration > 0 ? demoVideo.duration : 29.05;
+  }
 
   function updateWalkthroughCaption(t) {
     let active = WALKTHROUGH_PHASES[0];
     for (const p of WALKTHROUGH_PHASES) {
-      if (t >= p.at) active = p;
+      if (t >= p.at - 0.05) active = p;
     }
     playerPhase.textContent = active.phase[lang];
     playerCaption.textContent = active[lang];
-    jumpBtns.forEach((b) => b.classList.toggle("active", Number(b.dataset.jump) === active.at));
+    jumpBtns.forEach((b) => b.classList.toggle("active", Math.abs(Number(b.dataset.jump) - active.at) < 0.1));
   }
 
-  function renderWalkthrough(t) {
-    playerTime = Math.max(0, Math.min(30, t));
+  function syncPlayerUI() {
+    if (!demoVideo) return;
+    const dur = videoDuration();
+    playerTime = demoVideo.currentTime || 0;
+    playerScrub.max = String(dur.toFixed(2));
     playerScrub.value = String(playerTime);
-    playerFill.style.width = `${(playerTime / 30) * 100}%`;
-    const s = String(Math.floor(playerTime)).padStart(2, "0");
-    playerClock.textContent = `00:${s} / 00:30`;
-    playerLines.forEach((ln) => ln.classList.toggle("on", playerTime >= Number(ln.dataset.t)));
-    playerToast.classList.toggle("on", playerTime >= 8 && playerTime < 26);
+    playerFill.style.width = `${Math.min(100, (playerTime / dur) * 100)}%`;
+    playerClock.textContent = `${fmtSec(playerTime)} / ${fmtSec(dur)}`;
+    const isPlaying = !demoVideo.paused && !demoVideo.ended;
+    playerToggle.textContent = isPlaying ? "❚❚" : "▶";
+    videoWrap.classList.toggle("is-playing", isPlaying);
     updateWalkthroughCaption(playerTime);
   }
 
   function startWalkthrough() {
-    if (playing) return;
-    if (playerTime >= 30) renderWalkthrough(0);
-    playing = true;
-    playerToggle.textContent = "❚❚";
-    playTimer = setInterval(() => {
-      if (playerTime >= 30) {
-        renderWalkthrough(0);
-        return;
-      }
-      renderWalkthrough(playerTime + 0.2);
-    }, 200);
+    if (!demoVideo) return;
+    demoVideo.play().then(syncPlayerUI).catch(syncPlayerUI);
   }
 
   function stopWalkthrough() {
-    playing = false;
-    playerToggle.textContent = "▶";
-    clearInterval(playTimer);
-    playTimer = null;
+    if (!demoVideo) return;
+    demoVideo.pause();
+    syncPlayerUI();
   }
 
-  playerToggle.addEventListener("click", () => {
-    if (playing) {
+  function toggleWalkthrough() {
+    if (!demoVideo) return;
+    if (!demoVideo.paused && !demoVideo.ended) {
       userPaused = true;
       stopWalkthrough();
-      return;
+    } else {
+      userPaused = false;
+      startWalkthrough();
     }
-    userPaused = false;
-    startWalkthrough();
-  });
+  }
+
+  if (demoVideo) {
+    demoVideo.addEventListener("loadedmetadata", syncPlayerUI);
+    demoVideo.addEventListener("timeupdate", syncPlayerUI);
+    demoVideo.addEventListener("play", syncPlayerUI);
+    demoVideo.addEventListener("pause", syncPlayerUI);
+    demoVideo.addEventListener("click", toggleWalkthrough);
+  }
+  if (videoOverlayPlay) {
+    videoOverlayPlay.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleWalkthrough();
+    });
+  }
+  playerToggle.addEventListener("click", toggleWalkthrough);
+
+  if (playerFullscreen && videoWrap) {
+    playerFullscreen.addEventListener("click", () => {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      } else if (demoVideo && demoVideo.requestFullscreen) {
+        demoVideo.requestFullscreen().catch(() => {});
+      } else if (videoWrap.requestFullscreen) {
+        videoWrap.requestFullscreen().catch(() => {});
+      }
+    });
+  }
 
   playerScrub.addEventListener("input", () => {
-    renderWalkthrough(Number(playerScrub.value));
+    if (!demoVideo) return;
+    demoVideo.currentTime = Number(playerScrub.value);
+    syncPlayerUI();
   });
   jumpBtns.forEach((b) => {
-    b.addEventListener("click", () => renderWalkthrough(Number(b.dataset.jump)));
+    b.addEventListener("click", () => {
+      if (!demoVideo) return;
+      userPaused = false;
+      demoVideo.currentTime = Number(b.dataset.jump);
+      startWalkthrough();
+    });
   });
-  renderWalkthrough(16);
+  syncPlayerUI();
 
-  // Auto-play walkthrough when scrolled into view unless reduced motion or manually paused.
+  // Auto-play muted video when scrolled into view unless reduced motion or manually paused.
   const playerFrame = document.querySelector(".player-frame");
-  if (playerFrame) {
+  if (playerFrame && demoVideo) {
     const playerObs = new IntersectionObserver((entries) => {
       entries.forEach((e) => {
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-        if (e.isIntersecting && !userPaused) {
+        if (e.isIntersecting && !userPaused && demoPanelFlow.classList.contains("active")) {
           startWalkthrough();
-        } else if (!e.isIntersecting && playing) {
+        } else if (!e.isIntersecting && !demoVideo.paused) {
           stopWalkthrough();
         }
       });
