@@ -195,7 +195,7 @@ Don't have Go installed? Download the pre-built Windows binary (`vigil_vX.Y.Z_wi
 
 ```env
 GEMINI_API_KEY=AIza...
-VIGIL_MODEL=gemini-2.5-flash
+VIGIL_MODEL=gemini-flash-lite-latest
 ```
 
 **Local Ollama (keyless / offline):**
@@ -233,7 +233,7 @@ vigil version                # Print version and active non-secret config
 |---|---|---|
 | `--src <path>` | current dir | Host project root for `read_file`, `search_code`, `git_diff`, `.vigilignore`, and `.vigil/history/` |
 | `-c, --container <name>` | picker | Attach directly to a container or Compose project name |
-| `--model <name>` | `gemini-2.5-flash` | Override LLM model (e.g. `gemini-2.5-flash`, `qwen2.5-coder:3b`) |
+| `--model <name>` | `gemini-flash-lite-latest` | Override LLM model (e.g. `gemini-flash-lite-latest`, `gemini-3-flash-preview`, `qwen2.5-coder:3b`) |
 | `--base-url <url>` | Gemini endpoint | Override OpenAI-compatible LLM base URL |
 | `--read-only` | `false` | Strict mode: disable `[R]` container restarts and all local disk writes |
 | `--no-toast` | `false` | Disable native desktop toast notifications |
@@ -246,7 +246,7 @@ vigil version                # Print version and active non-secret config
 |---|---|---|
 | `VIGIL_API_KEY` | unset | LLM API key (falls back to `GEMINI_API_KEY` if unset) |
 | `VIGIL_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` | OpenAI-compatible endpoint (`http://localhost:11434/v1` for local Ollama) |
-| `VIGIL_MODEL` | `gemini-2.5-flash` | Model name sent to the provider |
+| `VIGIL_MODEL` | `gemini-flash-lite-latest` | Model name sent to the provider |
 | `VIGIL_COOLDOWN_SEC` | `60` | Per-signature deduplication cooldown in seconds |
 | `VIGIL_MAX_ANALYSES_PER_MIN` | `5` | Circuit breaker capping LLM diagnosis calls per minute |
 | `VIGIL_RING_BUFFER_SIZE` | `500` | Number of recent log lines kept in memory |

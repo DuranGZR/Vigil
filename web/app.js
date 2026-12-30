@@ -323,7 +323,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   };
 
   const PROVIDER_SNIPPETS = {
-    gemini: "VIGIL_MODEL=gemini-2.5-flash\nGEMINI_API_KEY=AIza...",
+    gemini: "VIGIL_MODEL=gemini-flash-lite-latest\nGEMINI_API_KEY=AIza...",
     ollama: "VIGIL_BASE_URL=http://localhost:11434/v1\nVIGIL_MODEL=qwen2.5-coder:3b\n# keyless local mode",
     openai: "VIGIL_BASE_URL=https://api.openai.com/v1\nVIGIL_MODEL=gpt-4o-mini\nVIGIL_API_KEY=sk-...",
     openrouter: "VIGIL_BASE_URL=https://openrouter.ai/api/v1\nVIGIL_MODEL=anthropic/claude-3.5-sonnet\nVIGIL_API_KEY=sk-or-..."

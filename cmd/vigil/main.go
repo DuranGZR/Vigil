@@ -55,7 +55,7 @@ func newRootCmd() *cobra.Command {
 
 	root.PersistentFlags().StringVar(&flags.sourceRoot, "src", "", "Host project root for code context, search_code, and git_diff")
 	root.Flags().StringVarP(&flags.container, "container", "c", "", "Attach directly to a container or Compose project name")
-	root.Flags().StringVar(&flags.model, "model", "", "Override LLM model (e.g. gemini-2.5-flash, qwen2.5-coder:3b)")
+	root.Flags().StringVar(&flags.model, "model", "", "Override LLM model (e.g. gemini-flash-lite-latest, gemini-3-flash-preview, qwen2.5-coder:3b)")
 	root.Flags().StringVar(&flags.baseURL, "base-url", "", "Override OpenAI-compatible LLM base URL")
 	root.Flags().BoolVar(&flags.noToast, "no-toast", false, "Disable native desktop toast notifications")
 	root.Flags().BoolVar(&flags.bell, "bell", false, "Enable terminal bell on new errors")

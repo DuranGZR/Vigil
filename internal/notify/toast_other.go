@@ -27,5 +27,3 @@ func (s *unixToastSender) Send(ctx context.Context, alert Alert) error {
 		return exec.CommandContext(ctx, "notify-send", alert.Title, alert.Body).Run()
 	}
 }
-
-func hideCommandWindow(_ *exec.Cmd) {}

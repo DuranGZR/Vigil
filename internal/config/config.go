@@ -13,7 +13,7 @@ const (
 	// DefaultBaseURL targets Gemini's OpenAI-compatible API endpoint.
 	DefaultBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
 	// DefaultModel is the default LLM model name.
-	DefaultModel = "gemini-2.5-flash"
+	DefaultModel = "gemini-flash-lite-latest"
 	// DefaultCooldown is the default per-signature deduplication cooldown.
 	DefaultCooldown = 60 * time.Second
 	// DefaultMaxAnalysesPerMin caps LLM diagnosis calls per minute.

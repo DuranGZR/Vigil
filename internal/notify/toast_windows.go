@@ -31,13 +31,19 @@ $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Windows PowerShell').Show($toast)
 `, escapePSString(title), escapePSString(body))
 
-	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script)
+	// CREATE_NO_WINDOW keeps background PowerShell completely detached from the user's console
+	// (avoiding -WindowStyle Hidden, which can hide the parent cmd.exe window).
+	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
 	hideCommandWindow(cmd)
 	return cmd.Run()
 }
 
 func hideCommandWindow(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	const createNoWindow = 0x08000000
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow:    true,
+		CreationFlags: createNoWindow,
+	}
 }
 
 func escapePSString(s string) string {
