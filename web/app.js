@@ -43,6 +43,8 @@
       "demo.tabCompare": "Before / After",
       "demo.beforeLabel": "BEFORE · RAW DOCKER LOGS",
       "demo.afterLabel": "AFTER · VIGIL ROOT CAUSE & [y] PROMPT",
+      "demo.mobBefore": "Raw Logs",
+      "demo.mobAfter": "vigil Diagnosis",
       "demo.afterDiag": "● DIAGNOSED · 3 READ-ONLY TOOLS · 685 TOKENS",
       "demo.afterHint": "→ Press [y] to paste the full Markdown prompt into Cursor / Claude Code / Codex",
       "player.title": "WALKTHROUGH · LIVE DOCKER COMPOSE SESSION (0:30)",
@@ -127,6 +129,8 @@
       "demo.tabCompare": "Önce / Sonra",
       "demo.beforeLabel": "ÖNCE · HAM DOCKER LOGLARI",
       "demo.afterLabel": "SONRA · VIGIL KÖK NEDEN & [y] PROMPT",
+      "demo.mobBefore": "Ham Loglar",
+      "demo.mobAfter": "vigil Teşhisi",
       "demo.afterDiag": "● TEŞHİS EDİLDİ · 3 SALT-OKUNUR ARAÇ · 685 TOKEN",
       "demo.afterHint": "→ [y] ile tam Markdown prompt'u Cursor / Claude Code / Codex'e yapıştır",
       "player.title": "DEMO · CANLI DOCKER COMPOSE OTURUMU (0:30)",
@@ -376,7 +380,8 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     });
     navLinks.forEach((a) => a.classList.toggle("active", a.dataset.section === activeSec));
 
-    if (!prefersReduced() && window.innerHeight < 1400) {
+    const isMobileOrCoarse = window.innerWidth <= 768 || !window.matchMedia("(pointer: fine)").matches;
+    if (!prefersReduced() && !isMobileOrCoarse && window.innerHeight < 1400) {
       // Gentle margin ruler parallax
       const ry = `${(-y * 0.22).toFixed(1)}px`;
       if (rulerLeft) rulerLeft.style.backgroundPositionY = ry;
@@ -484,6 +489,16 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     }
   }
 
+  function stopSmooth() {
+    if (smoothRaf) {
+      cancelAnimationFrame(smoothRaf);
+      smoothRaf = null;
+    }
+    smoothLastTs = 0;
+    smoothCurrent = window.scrollY;
+    smoothTarget = window.scrollY;
+  }
+
   function initSmoothScroll() {
     const isFinePointer = window.matchMedia("(pointer: fine)").matches;
     if (!isFinePointer || prefersReduced() || maxScrollY() <= 40) return;
@@ -494,7 +509,9 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     document.documentElement.classList.add("smooth-active");
 
     window.addEventListener("wheel", (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || canAncestorScroll(e.target, e.deltaY)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if (canAncestorScroll(e.target, e.deltaY)) return;
       e.preventDefault();
       if (!smoothRaf) {
         smoothCurrent = window.scrollY;
@@ -508,7 +525,22 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       }
     }, { passive: false });
 
-    // Sync inertia state when user drags scrollbar or uses PageDown/Space/Home/End
+    // Never fight scrollbar drags, touch gestures, or native keyboard scrolling
+    window.addEventListener("mousedown", (e) => {
+      if (e.clientX >= document.documentElement.clientWidth - 2) stopSmooth();
+    }, { passive: true });
+    window.addEventListener("touchstart", stopSmooth, { passive: true });
+    window.addEventListener("keydown", (e) => {
+      const k = e.key;
+      if (k === "PageDown" || k === "PageUp" || k === "Home" || k === "End" || k === " " || k === "ArrowDown" || k === "ArrowUp") {
+        stopSmooth();
+      }
+    }, { passive: true });
+    window.addEventListener("resize", () => {
+      smoothTarget = Math.max(0, Math.min(maxScrollY(), smoothTarget));
+    }, { passive: true });
+
+    // Sync inertia state when user drags scrollbar or jumps via browser UI
     window.addEventListener("scroll", () => {
       if (!smoothRaf) {
         smoothCurrent = window.scrollY;
@@ -777,6 +809,8 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   });
 
   const chapterObs = new IntersectionObserver((entries) => {
+    // Only auto-switch chapters via scroll on desktop (> 1024px) where chapters are stacked
+    if (window.innerWidth <= 1024) return;
     entries.forEach((e) => {
       if (e.isIntersecting) setStep(Number(e.target.dataset.step), false);
     });
@@ -812,6 +846,17 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   }
   baRange.addEventListener("input", () => updateBA(baRange.value));
   updateBA(50);
+
+  // Mobile tap-to-compare toggle (no drag hijacking on touch screens)
+  const baWrap = document.getElementById("baWrap");
+  document.querySelectorAll("[data-ba-view]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const view = btn.dataset.baView;
+      document.querySelectorAll("[data-ba-view]").forEach((b) => b.classList.toggle("active", b === btn));
+      baWrap.classList.toggle("show-before", view === "before");
+      baWrap.classList.toggle("show-after", view === "after");
+    });
+  });
 
   // ---------- 02 Animated 30s Walkthrough Player ----------
   const playerLines = Array.from(document.querySelectorAll("#playerTerminal .pline"));

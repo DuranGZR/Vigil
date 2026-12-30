@@ -182,6 +182,13 @@
       </div>
 
       <div class="story-grid">
+        <div class="story-mobile-tabs" role="tablist" aria-label="Story steps">
+          <button type="button" data-stage-btn="0" class="active">01</button>
+          <button type="button" data-stage-btn="1">02</button>
+          <button type="button" data-stage-btn="2">03</button>
+          <button type="button" data-stage-btn="3">04</button>
+        </div>
+
         <div class="story-chapters" id="storyChapters">
           <div class="story-rail-fill" id="storyRailFill" aria-hidden="true"></div>
 
@@ -354,7 +361,11 @@
 
         <!-- Panel 2: Draggable Before / After comparison -->
         <div class="demo-panel" id="demoPanelCompare">
-          <div class="ba-wrap">
+          <div class="ba-wrap show-after" id="baWrap">
+            <div class="ba-mobile-toggle" role="tablist" aria-label="Comparison view">
+              <button type="button" data-ba-view="before" data-i18n="demo.mobBefore">Raw Logs</button>
+              <button type="button" data-ba-view="after" class="active" data-i18n="demo.mobAfter">vigil Diagnosis</button>
+            </div>
             <div class="ba-labels">
               <span data-i18n="demo.beforeLabel">BEFORE · RAW DOCKER LOGS</span>
               <span class="after-lbl" data-i18n="demo.afterLabel">AFTER · VIGIL ROOT CAUSE &amp; [y] PROMPT</span>
