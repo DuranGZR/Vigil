@@ -116,6 +116,20 @@ func (il *IgnoreList) Matches(ev ErrorEvent) bool {
 	return false
 }
 
+// AddMemorySignature adds sig to the in-memory set only, without writing to disk.
+func (il *IgnoreList) AddMemorySignature(sig string) {
+	if il == nil {
+		return
+	}
+	norm := strings.ToLower(strings.TrimSpace(sig))
+	if norm == "" {
+		return
+	}
+	il.mu.Lock()
+	defer il.mu.Unlock()
+	il.sigs[norm] = struct{}{}
+}
+
 // AddSignature adds sig to the in-memory set and appends it to the backing .vigilignore file if configured.
 func (il *IgnoreList) AddSignature(sig, note string) error {
 	norm := strings.ToLower(strings.TrimSpace(sig))

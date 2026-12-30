@@ -84,6 +84,10 @@ func renderCockpitHeader(m *AppModel, width int) string {
 		styleDim.Render("   ") +
 		status
 
+	if m.readOnly {
+		left += styleDim.Render("  [read-only]")
+	}
+
 	if m.confirmRestartTarget != "" {
 		left += styleDim.Render("   ") + styleAmberText.Bold(true).Render("restart "+m.confirmRestartTarget+"? y/n")
 	} else if m.flashMsg != "" {

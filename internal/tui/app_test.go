@@ -2,6 +2,8 @@ package tui
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -412,5 +414,77 @@ func TestIngestLogLineScrubsSecretsBeforeLogRingAndView(t *testing.T) {
 	}
 	if strings.Contains(ringText, "[REDACTED]]") || strings.Contains(viewText, "[REDACTED]]") {
 		t.Fatalf("double bracket [REDACTED]] found in logRing/View")
+	}
+}
+
+func TestReadOnlyModeBlocksContainerRestartAndDiskWrites(t *testing.T) {
+	dir := t.TempDir()
+	fakeDocker := &docker.FakeReader{
+		Targets: []docker.Target{{
+			Kind:       docker.TargetKindContainer,
+			Name:       "api",
+			Containers: []docker.ContainerInfo{{ID: "c1", Name: "api"}},
+		}},
+	}
+	m := NewAppModel(context.Background(), Options{
+		Config:     config.Default(),
+		Docker:     fakeDocker,
+		Notifier:   notify.NewDispatcher(false, false, nil),
+		SourceRoot: dir,
+		ReadOnly:   true,
+	})
+	m.width = 120
+	m.height = 34
+	m.mode = modeCockpit
+	m.activeTarget = &fakeDocker.Targets[0]
+
+	if m.historyStore != nil {
+		t.Fatal("expected historyStore to be nil under ReadOnly mode")
+	}
+
+	var cmds []tea.Cmd
+	ev := detect.ErrorEvent{
+		ID:          "e1",
+		Signature:   "sig-ro-1",
+		ContainerID: "c1",
+		Service:     "api",
+		Severity:    detect.SeverityError,
+		Headline:    "temporary dev warning",
+		Timestamp:   time.Now(),
+	}
+	m.recordErrorEvent(ev, &cmds)
+
+	// 'R' must be blocked and subsequent 'y' must not restart container.
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'R'}})
+	if m.confirmRestartID != "" {
+		t.Fatalf("expected restart confirmation to stay empty in read-only mode, got %q", m.confirmRestartID)
+	}
+	if !strings.Contains(m.flashMsg, "read-only") {
+		t.Fatalf("expected read-only flash message, got %q", m.flashMsg)
+	}
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	if len(fakeDocker.Restarted) != 0 {
+		t.Fatalf("expected 0 restarts in read-only mode, got %v", fakeDocker.Restarted)
+	}
+
+	// View must show read-only mode badge.
+	if !strings.Contains(m.View(), "read-only") {
+		t.Fatalf("expected read-only badge in TUI View()")
+	}
+
+	// 'i' must suppress in memory without writing .vigilignore to disk.
+	_, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	if len(m.incidents) != 0 {
+		t.Fatalf("expected incident ignored in memory, got %d", len(m.incidents))
+	}
+	m.recordErrorEvent(ev, &cmds)
+	if len(m.incidents) != 0 {
+		t.Fatalf("expected ignored signature to stay suppressed in memory")
+	}
+	if _, err := os.Stat(filepath.Join(dir, detect.IgnoreFileName)); !os.IsNotExist(err) {
+		t.Fatalf("expected no .vigilignore written in read-only mode, stat err=%v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".vigil")); !os.IsNotExist(err) {
+		t.Fatalf("expected no .vigil directory created in read-only mode, stat err=%v", err)
 	}
 }

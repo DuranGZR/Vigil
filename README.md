@@ -6,7 +6,7 @@
 
 <p>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-09090b?style=flat-square&amp;labelColor=18181b" /></a>
-  <img alt="Version: v1.0.2" src="https://img.shields.io/badge/version-v1.0.2-10b981?style=flat-square&amp;labelColor=18181b" />
+  <img alt="Version: v1.0.3" src="https://img.shields.io/badge/version-v1.0.3-10b981?style=flat-square&amp;labelColor=18181b" />
   <a href="https://github.com/DuranGZR/Vigil/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/DuranGZR/Vigil/ci.yml?branch=main&amp;style=flat-square&amp;label=ci&amp;labelColor=18181b" /></a>
   <img alt="Go: 1.26+" src="https://img.shields.io/badge/go-1.26+-a1a1aa?style=flat-square&amp;labelColor=18181b" />
   <img alt="Mode: Read-Only" src="https://img.shields.io/badge/tools-read--only-e11d48?style=flat-square&amp;labelColor=18181b" />
@@ -19,6 +19,7 @@
   <a href="#features">Features</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#quickstart">Quickstart</a> ·
+  <a href="#security">Security</a> ·
   <a href="#keybindings">Keybindings</a>
 </p>
 
@@ -207,6 +208,7 @@ See [`.env.example`](.env.example) for all options.
 ```sh
 vigil                        # Open picker and attach to a Compose project or container
 vigil -c shop-api --src .    # Attach directly with an explicit host source root
+vigil --read-only            # Strict mode: disable [R] restart & local disk writes
 vigil list                   # List running Compose groups and standalone containers
 vigil history --src .        # List recent saved reports from .vigil/history/
 vigil version                # Print version and active non-secret config
@@ -220,10 +222,21 @@ vigil version                # Print version and active non-secret config
 |---|---|---|---|
 | `y` | Copy full AI Fix Prompt | `h` | Scan last 5 minutes of logs |
 | `Y` | Copy compact 4-line prompt | `a` | Re-analyze (bypasses cooldown) |
-| `p` | Toggle scrollable prompt preview | `R` | Restart container (`y/n` confirm) |
+| `p` | Toggle scrollable prompt preview | `R` | Restart container (`y/n` confirm; off with `--read-only`) |
 | `?` | Ask inline follow-up question | `c` | Switch container / Compose group |
 | `/` | Live filter (`Esc` clears) | `m` | Mute notifications & bell |
 | `i` | Ignore signature in `.vigilignore` | `q` | Quit cleanly |
+
+---
+
+## Security
+
+- **Read-only AI tools:** The LLM only receives 5 strictly read-only tools (`read_file`, `search_code`, `git_diff`, `docker_logs`, `docker_inspect`) — zero shell, write, or container lifecycle access.
+- **Explicit human actions:** Container restart (`[R]`) is strictly human-triggered with `y/n` confirmation. Pass **`--read-only`** to disable `[R]` restarts and all local file writes (`.vigil/history/` and `.vigilignore`).
+- **Defense-in-depth redaction:** Secrets are scrubbed at ingest, outbound LLM calls, clipboard export, and history writes; `.env*`, `*.pem`, `*.key`, traversal (`../`), and symlink escapes are blocked. For zero external egress, use local keyless Ollama.
+- **Reproducible releases:** Tagged builds and `checksums.txt` are generated publicly by [`.github/workflows/release.yml`](.github/workflows/release.yml).
+
+See [`SECURITY.md`](SECURITY.md) for the full threat model and vulnerability reporting instructions.
 
 ---
 

@@ -62,6 +62,7 @@ type Options struct {
 	IgnoreList    *detect.IgnoreList
 	SourceRoot    string
 	InitialTarget string
+	ReadOnly      bool
 }
 
 // AppModel is the top-level Bubble Tea model orchestrating picker, live stream, AI detective, and clipboard export.
@@ -75,6 +76,7 @@ type AppModel struct {
 	ignoreList   *detect.IgnoreList
 	sourceRoot   string
 	autoTarget   string
+	readOnly     bool
 
 	parentCtx    context.Context
 	parentCancel context.CancelFunc
@@ -219,7 +221,9 @@ func NewAppModel(parentCtx context.Context, opts Options) *AppModel {
 	}
 
 	hs := opts.History
-	if hs == nil && opts.Config.HistoryEnabled && strings.TrimSpace(opts.SourceRoot) != "" {
+	if opts.ReadOnly {
+		hs = nil
+	} else if hs == nil && opts.Config.HistoryEnabled && strings.TrimSpace(opts.SourceRoot) != "" {
 		hs = history.NewStore(opts.SourceRoot)
 	}
 
@@ -233,6 +237,7 @@ func NewAppModel(parentCtx context.Context, opts Options) *AppModel {
 		ignoreList:    il,
 		sourceRoot:    opts.SourceRoot,
 		autoTarget:    strings.TrimSpace(opts.InitialTarget),
+		readOnly:      opts.ReadOnly,
 		parentCtx:     ctx,
 		parentCancel:  cancel,
 		mode:          modePicker,
@@ -651,6 +656,9 @@ func (m *AppModel) handleRestartConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) 
 }
 
 func (m *AppModel) requestRestartCmd() tea.Cmd {
+	if m.readOnly {
+		return m.setFlash("restart disabled (--read-only mode)", true)
+	}
 	if m.activeTarget == nil || len(m.activeTarget.Containers) == 0 {
 		return nil
 	}
@@ -680,7 +688,9 @@ func (m *AppModel) ignoreSelectedCmd() tea.Cmd {
 	sig := inc.Event.Signature
 	note := inc.Event.Headline
 	if m.ignoreList != nil {
-		if err := m.ignoreList.AddSignature(sig, note); err != nil {
+		if m.readOnly {
+			m.ignoreList.AddMemorySignature(sig)
+		} else if err := m.ignoreList.AddSignature(sig, note); err != nil {
 			return m.setFlash("ignore failed: "+err.Error(), true)
 		}
 	}

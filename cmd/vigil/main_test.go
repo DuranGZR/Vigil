@@ -73,3 +73,13 @@ func TestLoadDotEnvRespectsExistingValues(t *testing.T) {
 		t.Fatalf("VIGIL_TEST_FALLBACK = %q, want loaded-ok", got)
 	}
 }
+
+func TestReadOnlyFlagRegistered(t *testing.T) {
+	f := newRootCmd().Flags().Lookup("read-only")
+	if f == nil {
+		t.Fatal("expected --read-only flag to be registered on root command")
+	}
+	if f.DefValue != "false" {
+		t.Fatalf("--read-only default = %q, want false", f.DefValue)
+	}
+}

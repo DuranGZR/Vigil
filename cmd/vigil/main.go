@@ -21,7 +21,7 @@ import (
 	"github.com/DuranGZR/Vigil/internal/tui"
 )
 
-const version = "v1.0.2"
+const version = "v1.0.3"
 
 type cliFlags struct {
 	sourceRoot string
@@ -31,6 +31,7 @@ type cliFlags struct {
 	noToast    bool
 	bell       bool
 	noHistory  bool
+	readOnly   bool
 }
 
 func main() {
@@ -59,6 +60,7 @@ func newRootCmd() *cobra.Command {
 	root.Flags().BoolVar(&flags.noToast, "no-toast", false, "Disable native desktop toast notifications")
 	root.Flags().BoolVar(&flags.bell, "bell", false, "Enable terminal bell on new errors")
 	root.Flags().BoolVar(&flags.noHistory, "no-history", false, "Disable saving Markdown diagnosis reports under .vigil/history")
+	root.Flags().BoolVar(&flags.readOnly, "read-only", false, "Strict read-only mode: disable container restart ([R]) and local file writes")
 
 	root.AddCommand(&cobra.Command{
 		Use:   "history",
@@ -156,7 +158,7 @@ func runCockpit(flags cliFlags) error {
 	if flags.bell {
 		cfg.BellEnabled = true
 	}
-	if flags.noHistory {
+	if flags.noHistory || flags.readOnly {
 		cfg.HistoryEnabled = false
 	}
 
@@ -193,6 +195,7 @@ func runCockpit(flags cliFlags) error {
 		Clipboard:     notify.NewSystemClipboard(),
 		SourceRoot:    sourceRoot,
 		InitialTarget: flags.container,
+		ReadOnly:      flags.readOnly,
 	})
 
 	prog := tea.NewProgram(model, tea.WithAltScreen())
