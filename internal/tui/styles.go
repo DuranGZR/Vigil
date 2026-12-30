@@ -6,7 +6,7 @@ import "github.com/charmbracelet/lipgloss"
 var (
 	colorCanvas     = lipgloss.Color("#09090B")
 	colorSurface    = lipgloss.Color("#0F0F12")
-	colorSelected   = lipgloss.Color("#18181B")
+	colorSelected   = lipgloss.Color("#202026")
 	colorCodeHitBg  = lipgloss.Color("#1F0B12")
 	colorBorder     = lipgloss.Color("#27272A")
 	colorBorderAct  = lipgloss.Color("#3F3F46")
@@ -89,10 +89,10 @@ func panelStyle(outerWidth, innerHeight int, active bool) lipgloss.Style {
 		Padding(0, 1)
 	// Width in Lipgloss v1 includes padding and excludes the 2 border columns.
 	if outerWidth > 2 {
-		st = st.Width(outerWidth - 2)
+		st = st.Width(outerWidth - 2).MaxWidth(outerWidth)
 	}
 	if innerHeight > 0 {
-		st = st.Height(innerHeight)
+		st = st.Height(innerHeight).MaxHeight(innerHeight + 2)
 	}
 	return st
 }

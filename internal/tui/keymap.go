@@ -1,15 +1,35 @@
 package tui
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+)
 
 func renderFooterBar(width int, items [][2]string) string {
-	parts := make([]string, 0, len(items))
-	for _, it := range items {
-		parts = append(parts, styleFooterKey.Render(it[0])+" "+styleFooterDesc.Render(it[1]))
+	maxW := width - 2
+	if maxW < 0 {
+		maxW = 0
 	}
+	parts := make([]string, 0, len(items))
 	sep := styleDim.Render("  ")
+	sepW := lipgloss.Width(sep)
+	used := 0
+	for _, it := range items {
+		seg := styleFooterKey.Render(it[0]) + " " + styleFooterDesc.Render(it[1])
+		segW := lipgloss.Width(seg)
+		addW := segW
+		if len(parts) > 0 {
+			addW += sepW
+		}
+		if len(parts) > 0 && used+addW > maxW {
+			break
+		}
+		parts = append(parts, seg)
+		used += addW
+	}
 	line := strings.Join(parts, sep)
-	return styleHeaderBar.Width(width).Render(line)
+	return styleHeaderBar.Width(width).MaxWidth(width).MaxHeight(1).Render(line)
 }
 
 var pickerFooterItems = [][2]string{

@@ -57,7 +57,7 @@ func renderCockpitView(m *AppModel) string {
 	rightPanel := renderDiagnosisPanel(m, rightOuterW, bodyH)
 	mainRow := lipgloss.JoinHorizontal(lipgloss.Top, leftCol, rightPanel)
 
-	return lipgloss.JoinVertical(lipgloss.Left, header, mainRow, footer)
+	return clampLines(lipgloss.JoinVertical(lipgloss.Left, header, mainRow, footer), h)
 }
 
 func renderCockpitHeader(m *AppModel, width int) string {
@@ -91,14 +91,16 @@ func renderCockpitHeader(m *AppModel, width int) string {
 	if m.confirmRestartTarget != "" {
 		left += styleDim.Render("   ") + styleAmberText.Bold(true).Render("restart "+m.confirmRestartTarget+"? y/n")
 	} else if m.flashMsg != "" {
-		msg := truncateRunes(m.flashMsg, 32)
+		msg := truncateDisplay(m.flashMsg, 32)
 		if m.flashIsErr {
 			left += styleDim.Render("   ") + styleCrimsonSoft.Render("▲ "+msg)
 		} else {
 			left += styleDim.Render("   ") + styleEmeraldText.Render("✓ "+msg)
 		}
+	} else if m.provider == nil {
+		left += styleDim.Render("   ") + styleAmberText.Render("no API key")
 	} else if m.filterQuery != "" {
-		left += styleDim.Render("   ") + styleSecondary.Render("filter: "+truncateRunes(m.filterQuery, 18))
+		left += styleDim.Render("   ") + styleSecondary.Render("filter: "+truncateDisplay(m.filterQuery, 18))
 	} else if m.notifier != nil && m.notifier.IsMuted() {
 		left += styleDim.Render("   ") + styleAmberText.Render("muted")
 	}
@@ -115,11 +117,18 @@ func renderCockpitHeader(m *AppModel, width int) string {
 	sep := styleDim.Render(" · ")
 	metrics := strings.Join(parts, sep)
 	withModel := metrics + sep + styleDim.Render(m.cfg.Model)
-	if lipgloss.Width(left)+lipgloss.Width(withModel)+2 <= width-2 {
+	innerHeaderW := width - 2
+	if lipgloss.Width(left)+lipgloss.Width(withModel)+2 <= innerHeaderW {
 		metrics = withModel
+	} else if lipgloss.Width(left)+lipgloss.Width(metrics)+2 > innerHeaderW {
+		metrics = ""
 	}
 
-	return styleHeaderBar.Width(width).Render(joinLeftRight(left, metrics, width-2))
+	content := left
+	if metrics != "" {
+		content = joinLeftRight(left, metrics, innerHeaderW)
+	}
+	return styleHeaderBar.Width(width).MaxWidth(width).MaxHeight(1).Render(content)
 }
 
 func formatResourceSummary(m *AppModel) string {
@@ -208,10 +217,11 @@ func renderIncidentsPanel(m *AppModel, outerW, outerH int) string {
 	}
 
 	now := time.Now()
+	noAPIKey := m.provider == nil
 	for pos := start; pos < end; pos++ {
 		realIdx := visible[pos]
 		inc := m.incidents[realIdx]
-		b.WriteString(renderIncidentItem(inc, innerW, realIdx == m.selectedIdx, now))
+		b.WriteString(renderIncidentItem(inc, innerW, realIdx == m.selectedIdx, noAPIKey, now))
 		if pos < end-1 {
 			b.WriteString("\n" + styleHairline.Render(strings.Repeat("─", innerW)) + "\n")
 		}
@@ -220,7 +230,7 @@ func renderIncidentsPanel(m *AppModel, outerW, outerH int) string {
 	return panelStyle(outerW, innerH, false).Render(clampLines(b.String(), innerH))
 }
 
-func renderIncidentItem(inc *Incident, innerW int, selected bool, now time.Time) string {
+func renderIncidentItem(inc *Incident, innerW int, selected bool, noAPIKey bool, now time.Time) string {
 	gutter := "  "
 	if selected {
 		gutter = styleCrimsonText.Render("▎ ")
@@ -228,7 +238,7 @@ func renderIncidentItem(inc *Incident, innerW int, selected bool, now time.Time)
 
 	dot := renderSeverityDot(inc.Event.Severity)
 	sevLabel := styleMuted.Render(strings.ToLower(string(inc.Event.Severity)))
-	svc := styleText.Bold(selected).Render(inc.Event.Service)
+	svc := styleText.Bold(selected).Render(sanitizeSingleLine(inc.Event.Service))
 	count := styleSecondary.Render(fmt.Sprintf("×%d", inc.Count))
 	ts := styleDim.Render(inc.Event.Timestamp.Format("15:04"))
 
@@ -237,7 +247,11 @@ func renderIncidentItem(inc *Incident, innerW int, selected bool, now time.Time)
 	case IncidentAnalyzing:
 		state = styleAmberText.Render(" · analyzing")
 	case IncidentFailed:
-		state = styleCrimsonSoft.Render(" · failed")
+		if noAPIKey {
+			state = styleAmberText.Render(" · no key")
+		} else {
+			state = styleCrimsonSoft.Render(" · failed")
+		}
 	case IncidentSuppressed:
 		state = styleDim.Render(" · cooldown")
 	}
@@ -253,11 +267,23 @@ func renderIncidentItem(inc *Incident, innerW int, selected bool, now time.Time)
 	}
 
 	leftMeta := fmt.Sprintf("%s%s %s  %s  %s  %s%s", gutter, dot, svc, sevLabel, count, ts, state)
+	if lipgloss.Width(leftMeta) > innerW {
+		// Drop verbose severity text on narrow panels (dot already conveys severity) so state stays visible.
+		leftMeta = fmt.Sprintf("%s%s %s %s %s%s", gutter, dot, svc, count, ts, state)
+	}
+	if lipgloss.Width(leftMeta) > innerW {
+		leftMeta = fmt.Sprintf("%s%s %s %s%s", gutter, dot, svc, count, state)
+	}
 	line1 := leftMeta
 	if spark != "" && innerW >= lipgloss.Width(leftMeta)+lipgloss.Width(spark)+2 {
 		line1 = joinLeftRight(leftMeta, spark, innerW)
 	}
-	line2 := gutter + styleSubtext.Render(truncateRunes(inc.Event.Headline, innerW-3))
+	headlineStyle := styleSecondary
+	if selected {
+		headlineStyle = styleText.Bold(true)
+	}
+	line1 = lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(line1)
+	line2 := lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(gutter + headlineStyle.Render(truncateDisplay(inc.Event.Headline, innerW-3)))
 
 	loc := ""
 	if inc.Event.SourceFile != "" {
@@ -265,10 +291,10 @@ func renderIncidentItem(inc *Incident, innerW int, selected bool, now time.Time)
 	} else if inc.SuppressedWhy != "" {
 		loc = inc.SuppressedWhy
 	}
-	line3 := gutter + styleDim.Render(truncateRunes(loc, innerW-3))
+	line3 := lipgloss.NewStyle().MaxWidth(innerW).MaxHeight(1).Render(gutter + styleDim.Render(truncateDisplay(loc, innerW-3)))
 
 	block := line1 + "\n" + line2 + "\n" + line3
-	st := lipgloss.NewStyle().Width(innerW)
+	st := lipgloss.NewStyle().Width(innerW).MaxWidth(innerW).MaxHeight(3)
 	if selected {
 		st = st.Background(colorSelected)
 	}
@@ -323,8 +349,8 @@ func renderLiveLogPanel(m *AppModel, outerW, outerH int) string {
 }
 
 func formatLiveLogLine(line string, width int) string {
-	upper := strings.ToUpper(line)
-	clipped := truncateRunes(line, width)
+	clipped := truncateDisplay(line, width)
+	upper := strings.ToUpper(clipped)
 	switch {
 	case strings.Contains(upper, "FATAL") || strings.Contains(upper, "PANIC") || strings.Contains(upper, "TRACEBACK"):
 		return styleCrimsonText.Render(clipped)
@@ -400,7 +426,7 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 			AffectedFile: inc.Event.SourceFile,
 			AffectedLine: inc.Event.SourceLine,
 		}, m.promptBundleOpts(inc))
-		promptBlock := renderFixPromptSection(fallbackPrompt, innerW, 4)
+		promptBlock := renderFixPromptSection(fallbackPrompt, innerW, 4, m.flashMsg, m.flashIsErr)
 		return panelStyle(outerW, innerH, true).Render(pinBottom(b.String(), promptBlock, innerH))
 	case IncidentSuppressed:
 		b.WriteString("\n")
@@ -434,7 +460,7 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 	if innerH <= 22 {
 		promptMaxLines = 2
 	}
-	promptBlock := renderFixPromptSection(m.buildFullPromptForIncident(inc), innerW, promptMaxLines)
+	promptBlock := renderFixPromptSection(m.buildFullPromptForIncident(inc), innerW, promptMaxLines, m.flashMsg, m.flashIsErr)
 	bottomBlock := promptBlock
 	if hasFollowUp {
 		followBlock := renderFollowUpSection(m, inc, innerW)
@@ -539,13 +565,24 @@ func renderCodeSnippet(snippet string, targetLine int, innerW int, maxLines int)
 }
 
 // renderFixPromptSection renders a minimal divider + sleek emerald left gutter (no nested box).
-func renderFixPromptSection(prompt string, innerW int, maxLines int) string {
+func renderFixPromptSection(prompt string, innerW int, maxLines int, flashMsg string, flashIsErr bool) string {
 	divider := styleHairline.Render(strings.Repeat("─", innerW))
 	title := styleEmeraldText.Bold(true).Render("AI FIX PROMPT") +
 		styleDim.Render("  ·  ") +
 		styleText.Bold(true).Render("y") + styleDim.Render(" full  ") +
 		styleText.Bold(true).Render("Y") + styleDim.Render(" compact  ") +
 		styleText.Bold(true).Render("p") + styleDim.Render(" preview")
+	if !flashIsErr && strings.Contains(strings.ToLower(flashMsg), "copied") {
+		badge := styleEmeraldText.Bold(true).Render("  ✓ " + sanitizeSingleLine(flashMsg))
+		if lipgloss.Width(title)+lipgloss.Width(badge) <= innerW {
+			title += badge
+		} else {
+			shortBadge := styleEmeraldText.Bold(true).Render("  ✓ copied")
+			if lipgloss.Width(title)+lipgloss.Width(shortBadge) <= innerW {
+				title += shortBadge
+			}
+		}
+	}
 
 	// Skip the Markdown "# Title" line in the compact preview so the real content leads.
 	previewText := strings.TrimSpace(prompt)
@@ -632,7 +669,8 @@ func wrapPreserveNewlines(text string, width int) []string {
 	if width < 16 {
 		width = 16
 	}
-	raw := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	cleaned := strings.ReplaceAll(strings.ReplaceAll(text, "\r", ""), "\t", "  ")
+	raw := strings.Split(strings.TrimRight(cleaned, "\n"), "\n")
 	out := make([]string, 0, len(raw))
 	for _, line := range raw {
 		if line == "" {
@@ -767,7 +805,8 @@ func renderWrappedBlock(text string, width int, maxLines int, st lipgloss.Style)
 	if width < 10 {
 		width = 10
 	}
-	wrapped := lipgloss.NewStyle().Width(width).Render(strings.TrimSpace(text))
+	cleaned := strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(text), "\r", ""), "\t", "  ")
+	wrapped := lipgloss.NewStyle().Width(width).Render(cleaned)
 	lines := strings.Split(wrapped, "\n")
 	if len(lines) > maxLines {
 		lines = lines[:maxLines]
@@ -807,6 +846,55 @@ func joinLeftRight(left, right string, width int) string {
 		gap = 2
 	}
 	return left + strings.Repeat(" ", gap) + right
+}
+
+func sanitizeSingleLine(s string) string {
+	if s == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		switch {
+		case r == '\t':
+			b.WriteString("  ")
+		case r == '\r':
+			continue
+		case r == '\n':
+			b.WriteByte(' ')
+		case r < 0x20 || r == 0x7f:
+			continue
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func truncateDisplay(s string, maxCols int) string {
+	s = sanitizeSingleLine(s)
+	if maxCols <= 0 {
+		return ""
+	}
+	if lipgloss.Width(s) <= maxCols {
+		return s
+	}
+	if maxCols == 1 {
+		return "…"
+	}
+	target := maxCols - 1
+	var b strings.Builder
+	cur := 0
+	for _, r := range s {
+		rw := lipgloss.Width(string(r))
+		if cur+rw > target {
+			break
+		}
+		b.WriteRune(r)
+		cur += rw
+	}
+	b.WriteRune('…')
+	return b.String()
 }
 
 func truncateRunes(s string, maxLen int) string {

@@ -297,6 +297,20 @@ func TestIgnoreListLoadSaveAndMatch(t *testing.T) {
 	}
 }
 
+func TestNormalizeOTelAndLog4jTimestamps(t *testing.T) {
+	otel1 := "[otel.javaagent 2026-12-30 14:42:17:605 +0000] [OkHttp http://localhost:4318/...] ERROR io.opentelemetry.exporter.otlp.internal.HttpExporter - Failed to export 10 metrics. The request could not be executed."
+	otel2 := "[otel.javaagent 2026-12-30 14:43:19:012 +0000] [OkHttp http://localhost:4318/...] ERROR io.opentelemetry.exporter.otlp.internal.HttpExporter - Failed to export 12 metrics. The request could not be executed."
+	if s1, s2 := Signature("backend", otel1), Signature("backend", otel2); s1 != s2 {
+		t.Fatalf("expected identical signatures for OTel colon-ms timestamps:\n  s1=%s norm=%s\n  s2=%s norm=%s", s1, Normalize(otel1), s2, Normalize(otel2))
+	}
+
+	log4j1 := "2026-12-30 14:42:17,123 ERROR com.example.App - Connection refused"
+	log4j2 := "2026-12-30 14:45:01,987 ERROR com.example.App - Connection refused"
+	if s1, s2 := Signature("backend", log4j1), Signature("backend", log4j2); s1 != s2 {
+		t.Fatalf("expected identical signatures for Log4j comma-ms timestamps:\n  s1=%s norm=%s\n  s2=%s norm=%s", s1, Normalize(log4j1), s2, Normalize(log4j2))
+	}
+}
+
 func TestActivityTrackerSparklineAndSpike(t *testing.T) {
 	tr := NewActivityTracker()
 	base := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)

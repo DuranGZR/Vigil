@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/DuranGZR/Vigil/internal/agent"
 	"github.com/DuranGZR/Vigil/internal/config"
@@ -486,5 +487,96 @@ func TestReadOnlyModeBlocksContainerRestartAndDiskWrites(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".vigil")); !os.IsNotExist(err) {
 		t.Fatalf("expected no .vigil directory created in read-only mode, stat err=%v", err)
+	}
+}
+
+func TestCockpitNeverOverflowsWithTabbedStacktracesAndFullscreen(t *testing.T) {
+	clip := &fakeClipboard{}
+	fakeDocker := &docker.FakeReader{
+		Targets: []docker.Target{{
+			Kind: docker.TargetKindCompose,
+			Name: "hsd-website-yeni",
+			Containers: []docker.ContainerInfo{
+				{ID: "c1", Name: "hsd-website-yeni-backend-1", ComposeProject: "hsd-website-yeni", ComposeService: "backend"},
+			},
+		}},
+	}
+	m := NewAppModel(context.Background(), Options{
+		Config:    config.Default(),
+		Docker:    fakeDocker,
+		Notifier:  notify.NewDispatcher(false, false, nil),
+		Clipboard: clip,
+		Provider:  nil, // simulate missing API key
+	})
+	m.mode = modeCockpit
+	m.activeTarget = &fakeDocker.Targets[0]
+
+	for i := 0; i < 40; i++ {
+		m.logRing.Push("[backend] \tat okhttp3.internal.connection.ConnectPlan.connectSocket(ConnectPlan.kt:285)")
+	}
+	var cmds []tea.Cmd
+	m.recordErrorEvent(detect.ErrorEvent{
+		ID:          "e1",
+		Signature:   "sig-otel-1",
+		ContainerID: "c1",
+		Service:     "backend",
+		Severity:    detect.SeverityError,
+		Headline:    "[otel.javaagent 2026-12-30 14:41:54:955 +0000] ERROR Failed to export 1 logs.",
+		RawBlock:    "java.net.ConnectException: Connection refused\n\tat okhttp3.internal.connection.ConnectPlan.connectSocket(ConnectPlan.kt:285)",
+		SourceFile:  "ConnectPlan.kt",
+		SourceLine:  285,
+		Timestamp:   time.Now(),
+	}, &cmds)
+	m.recordErrorEvent(detect.ErrorEvent{
+		ID:          "e2",
+		Signature:   "sig-otel-2",
+		ContainerID: "c1",
+		Service:     "backend",
+		Severity:    detect.SeverityError,
+		Headline:    "[otel.javaagent 2026-12-30 14:42:17:605 +0000] ERROR Failed to export 10 metrics.",
+		RawBlock:    "java.net.ConnectException: Connection refused\n\tat okhttp3.internal.connection.ConnectPlan.connectSocket(ConnectPlan.kt:285)",
+		SourceFile:  "ConnectPlan.kt",
+		SourceLine:  285,
+		Timestamp:   time.Now(),
+	}, &cmds)
+
+	sizes := [][2]int{{80, 24}, {120, 34}, {210, 58}}
+	for _, sz := range sizes {
+		m.width = sz[0]
+		m.height = sz[1]
+		view := m.View()
+		if gotH := lipgloss.Height(view); gotH > sz[1] {
+			t.Fatalf("viewport %dx%d overflowed vertically: got height %d > %d", sz[0], sz[1], gotH, sz[1])
+		}
+		lines := strings.Split(view, "\n")
+		if len(lines) == 0 || !strings.Contains(lines[0], "vigil") {
+			t.Fatalf("viewport %dx%d lost header on row 1: %q", sz[0], sz[1], lines[0])
+		}
+		if !strings.Contains(view, "no API key") {
+			t.Fatalf("viewport %dx%d missing 'no API key' indicator in header", sz[0], sz[1])
+		}
+		if !strings.Contains(view, "no key") {
+			t.Fatalf("viewport %dx%d missing 'no key' incident state", sz[0], sz[1])
+		}
+	}
+
+	// Copy full prompt with [y] and verify inline + header confirmation.
+	_, copyCmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+	if copyCmd == nil {
+		t.Fatal("expected copy command on 'y'")
+	}
+	_, _ = m.Update(copyCmd())
+	if !strings.Contains(m.View(), "copied full") {
+		t.Fatalf("expected 'copied full' feedback in View() after pressing 'y'")
+	}
+
+	// Copy compact prompt with [Y] and verify feedback.
+	_, compactCmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Y'}})
+	if compactCmd == nil {
+		t.Fatal("expected compact copy command on 'Y'")
+	}
+	_, _ = m.Update(compactCmd())
+	if !strings.Contains(m.View(), "copied compact") {
+		t.Fatalf("expected 'copied compact' feedback in View() after pressing 'Y'")
 	}
 }

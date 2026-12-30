@@ -21,7 +21,10 @@ func renderPickerView(m *AppModel) string {
 
 	left := styleBrand.Render("◈ vigil") + styleDim.Render("  /  ") + styleMuted.Render("select target")
 	right := styleMuted.Render(m.cfg.Model)
-	header := styleHeaderBar.Width(w).Render(joinLeftRight(left, right, w-2))
+	if m.provider == nil {
+		right = styleAmberText.Render("no API key") + styleDim.Render(" · ") + right
+	}
+	header := styleHeaderBar.Width(w).MaxWidth(w).MaxHeight(1).Render(joinLeftRight(left, right, w-2))
 
 	boxOuterW := w - 4
 	if boxOuterW > 88 {
@@ -68,11 +71,11 @@ func renderPickerView(m *AppModel) string {
 		boxInnerH = 22
 	}
 
-	box := panelStyle(boxOuterW, boxInnerH, true).Render(body.String())
+	box := panelStyle(boxOuterW, boxInnerH, true).Render(clampLines(body.String(), boxInnerH))
 	centered := lipgloss.Place(w, bodyHeight, lipgloss.Center, lipgloss.Center, box)
 	footer := renderFooterBar(w, pickerFooterItems)
 
-	return lipgloss.JoinVertical(lipgloss.Left, header, centered, footer)
+	return clampLines(lipgloss.JoinVertical(lipgloss.Left, header, centered, footer), h)
 }
 
 func renderTargetRow(t docker.Target, width int, selected bool) string {
@@ -102,8 +105,8 @@ func renderTargetRow(t docker.Target, width int, selected bool) string {
 		detail = fmt.Sprintf("%s · %s", c.Image, c.Status)
 	}
 
-	line1 := fmt.Sprintf("%s%s  %s", bar, styleText.Bold(selected).Render(t.Name), kind)
-	line2 := "  " + styleDim.Render(truncateRunes(detail, width-4))
+	line1 := fmt.Sprintf("%s%s  %s", bar, styleText.Bold(selected).Render(truncateDisplay(t.Name, width-16)), kind)
+	line2 := "  " + styleDim.Render(truncateDisplay(detail, width-4))
 	content := line1 + "\n" + line2
 
 	st := lipgloss.NewStyle().Width(width)
