@@ -75,7 +75,7 @@
 
   <!-- Bottom Micro-Spec Strip -->
   <text x="600" y="262" text-anchor="middle" fill="#71717A" font-family="'JetBrains Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace" font-size="12" letter-spacing="2.2">
-    <tspan fill="#10B981">v1.1.1</tspan>
+    <tspan fill="#10B981">v1.2.0</tspan>
     <tspan dx="18" fill="#3F3F46">·</tspan>
     <tspan dx="18">0 TOKENS IDLE</tspan>
     <tspan dx="18" fill="#3F3F46">·</tspan>

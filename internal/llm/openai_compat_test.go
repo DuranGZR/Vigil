@@ -189,3 +189,44 @@ func TestOpenAICompatPreservesExtraContentThoughtSignature(t *testing.T) {
 		t.Fatalf("expected turn 2 outbound JSON to preserve thought_signature, got: %s", secondReqBody)
 	}
 }
+
+func TestOpenAICompatExtractsCleanGeminiAndOpenAIErrors(t *testing.T) {
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		want   string
+	}{
+		{
+			name:   "gemini array error",
+			status: http.StatusTooManyRequests,
+			body:   `[{"error":{"code":429,"message":"You exceeded your current quota."}}]`,
+			want:   "HTTP 429: You exceeded your current quota.",
+		},
+		{
+			name:   "openai object error",
+			status: http.StatusUnauthorized,
+			body:   `{"error":{"message":"Invalid API key provided."}}`,
+			want:   "HTTP 401: Invalid API key provided.",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+
+			client := NewOpenAICompatClient(srv.URL, config.NewSecret("test-fake-key-12345"), srv.Client())
+			_, err := client.Complete(context.Background(), Request{
+				Model:    "gemini-flash-lite-latest",
+				Messages: []Message{{Role: "user", Content: "hi"}},
+			})
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("got err=%v, want %q", err, tc.want)
+			}
+		})
+	}
+}

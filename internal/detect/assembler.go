@@ -55,14 +55,14 @@ type ErrorEvent struct {
 
 var (
 	fatalLineRe          = regexp.MustCompile(`(?i)\b(FATAL|PANIC|OOMKILLED|SIGKILL|SEGMENTATION FAULT)\b|panic:|Traceback \(most recent call last\):`)
-	errorLineRe          = regexp.MustCompile(`(?i)\b(ERROR|CRIT|CRITICAL|SEVERE|UNHANDLED|EXCEPTION|TYPEERROR|REFERENCEERROR|SYNTAXERROR|VALUEERROR|KEYERROR|ATTRIBUTEERROR|NULLPOINTEREXCEPTION|ECONNREFUSED|ECONNRESET|ETIMEDOUT|SQLSTATE|OOM)\b|\bHTTP/[0-9.]+"\s+5\d\d\b|\s5\d\d\s+\d+ms`)
+	errorLineRe          = regexp.MustCompile(`(?i)\b(ERROR|CRIT|CRITICAL|SEVERE|UNHANDLED|EXCEPTION|TYPEERROR|REFERENCEERROR|SYNTAXERROR|VALUEERROR|KEYERROR|ATTRIBUTEERROR|NULLPOINTEREXCEPTION|OUTOFMEMORYERROR|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EADDRINUSE|ENOSPC|SQLSTATE|OOM)\b|address already in use|no space left on device|connection refused|\bHTTP/[0-9.]+"\s+5\d\d\b|\s5\d\d\s+\d+ms`)
 	warnLineRe           = regexp.MustCompile(`(?i)\b(WARN|WARNING)\b`)
 	explicitInfoLevelRe  = regexp.MustCompile(`(?:^|[\s\[|(])INFO(?:$|[\s\])|:])|(?i)\blevel=info\b`)
 	severeErrorTokenRe   = regexp.MustCompile(`(?i)\b(EXCEPTION|TYPEERROR|REFERENCEERROR|SYNTAXERROR|VALUEERROR|KEYERROR|ATTRIBUTEERROR|NULLPOINTEREXCEPTION|ECONNREFUSED|ECONNRESET|ETIMEDOUT|SQLSTATE|OOM|CRITICAL|FATAL|PANIC)\b|\b50[0234]\b`)
 	explicitUpperErrorRe = regexp.MustCompile(`(?:^|[\s\[|(])ERROR(?:$|[\s\])|:])`)
 
 	// Continuation lines typical of Python, Node/JS, Go, Java, and Ruby stacktraces.
-	continuationRe = regexp.MustCompile(`(?i)^(?:\s+|at\s+|File\s+"|Caused by:|goroutine\s+\d+\s+\[|created by\s+|\.\.\.\s+\d+\s+more|throw\s+|[\w.$]*(?:Error|Exception):)`)
+	continuationRe = regexp.MustCompile(`(?i)^(?:\s+|at\s+|File\s+"|Caused by:|Suppressed:|DETAIL:|HINT:|STATEMENT:|CONTEXT:|goroutine\s+\d+\s+\[|created by\s+|\.\.\.\s+\d+\s+more|throw\s+|[\w.$]*(?:Error|Exception):)`)
 )
 
 type streamState struct {

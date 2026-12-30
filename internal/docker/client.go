@@ -260,11 +260,97 @@ func (c *Client) WatchEvents(ctx context.Context, ids []string) (<-chan Lifecycl
 					ts = time.Unix(msg.Time, 0)
 				}
 				ev := LifecycleEvent{
-					ContainerID:   msg.Actor.ID,
-					ContainerName: msg.Actor.Attributes["name"],
-					Action:        action,
-					ExitCode:      msg.Actor.Attributes["exitCode"],
-					Timestamp:     ts,
+					ContainerID:    msg.Actor.ID,
+					ContainerName:  msg.Actor.Attributes["name"],
+					ComposeService: msg.Actor.Attributes["com.docker.compose.service"],
+					Action:         action,
+					ExitCode:       msg.Actor.Attributes["exitCode"],
+					Timestamp:      ts,
+				}
+				select {
+				case out <- ev:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}
+	}()
+
+	return out, errCh
+}
+
+type targetEventWatcher interface {
+	WatchTargetEvents(ctx context.Context, t Target) (<-chan LifecycleEvent, <-chan error)
+}
+
+// WatchEventsForTarget watches lifecycle events across a Compose project (including newly rebuilt containers)
+// when supported by reader, falling back to container-ID filtering otherwise.
+func WatchEventsForTarget(ctx context.Context, reader Reader, t Target) (<-chan LifecycleEvent, <-chan error) {
+	if tw, ok := reader.(targetEventWatcher); ok {
+		return tw.WatchTargetEvents(ctx, t)
+	}
+	ids := make([]string, 0, len(t.Containers))
+	for _, c := range t.Containers {
+		ids = append(ids, c.ID)
+	}
+	return reader.WatchEvents(ctx, ids)
+}
+
+// WatchTargetEvents monitors container lifecycle events by Compose project label so rebuilt containers are detected automatically.
+func (c *Client) WatchTargetEvents(ctx context.Context, t Target) (<-chan LifecycleEvent, <-chan error) {
+	if t.Kind != TargetKindCompose || strings.TrimSpace(t.Name) == "" {
+		ids := make([]string, 0, len(t.Containers))
+		for _, info := range t.Containers {
+			ids = append(ids, info.ID)
+		}
+		return c.WatchEvents(ctx, ids)
+	}
+
+	out := make(chan LifecycleEvent, 32)
+	errCh := make(chan error, 1)
+
+	go func() {
+		defer close(out)
+		defer close(errCh)
+
+		f := filters.NewArgs()
+		f.Add("type", string(events.ContainerEventType))
+		f.Add("label", "com.docker.compose.project="+t.Name)
+
+		msgCh, eCh := c.cli.Events(ctx, events.ListOptions{Filters: f})
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case err, ok := <-eCh:
+				if !ok {
+					return
+				}
+				if err != nil && ctx.Err() == nil {
+					errCh <- err
+					return
+				}
+			case msg, ok := <-msgCh:
+				if !ok {
+					return
+				}
+				action := string(msg.Action)
+				switch action {
+				case "die", "oom", "stop", "start", "restart", "kill":
+				default:
+					continue
+				}
+				ts := time.Unix(0, msg.TimeNano)
+				if msg.TimeNano == 0 {
+					ts = time.Unix(msg.Time, 0)
+				}
+				ev := LifecycleEvent{
+					ContainerID:    msg.Actor.ID,
+					ContainerName:  msg.Actor.Attributes["name"],
+					ComposeService: msg.Actor.Attributes["com.docker.compose.service"],
+					Action:         action,
+					ExitCode:       msg.Actor.Attributes["exitCode"],
+					Timestamp:      ts,
 				}
 				select {
 				case out <- ev:

@@ -648,7 +648,7 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 			// Avoid leaving an orphaned section heading on the bottom visible row with no body text below it.
 			lastPlain := strings.TrimSpace(detect.StripANSI(visible[len(visible)-1]))
 			switch lastPlain {
-			case "SUGGESTED FIX", "EVIDENCE", "ROOT CAUSE", "CODE", "RAW ERROR":
+			case "SUGGESTED FIX", "VERIFY", "EVIDENCE", "ROOT CAUSE", "CODE", "RAW ERROR":
 				visible = visible[:len(visible)-1]
 			}
 		}
@@ -688,7 +688,9 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 		b.WriteString("\n")
 		b.WriteString(styleCrimsonText.Render("● ") + styleText.Render("ai diagnosis unavailable"))
 		b.WriteString("\n")
-		b.WriteString(styleDim.Render(sliceDisplayWindow(inc.AnalysisErr, m.diagHScroll, innerW)))
+		b.WriteString(renderWrappedBlock(inc.AnalysisErr, innerW, 4, styleCrimsonSoft))
+		b.WriteString("\n")
+		b.WriteString(styleDim.Render("press a to retry · or switch model with --model"))
 		b.WriteString("\n\n")
 		b.WriteString(styleLabel.Render("RAW ERROR"))
 		b.WriteString("\n")
@@ -777,6 +779,14 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 		b.WriteString(styleLabel.Render("SUGGESTED FIX"))
 		b.WriteString("\n")
 		b.WriteString(renderWrappedBlock(d.SuggestedFix, innerW, 8, styleSubtext))
+		b.WriteString("\n")
+	}
+
+	if strings.TrimSpace(d.Verification) != "" {
+		b.WriteString("\n")
+		b.WriteString(styleLabel.Render("VERIFY"))
+		b.WriteString("\n")
+		b.WriteString(renderWrappedBlock("$ "+strings.TrimSpace(d.Verification), innerW, 2, styleEmeraldText))
 		b.WriteString("\n")
 	}
 
@@ -1153,11 +1163,28 @@ func renderFollowUpSection(m *AppModel, inc *Incident, innerW int) string {
 		}
 		for _, msg := range inc.FollowUps[lastStart:] {
 			prefix := styleSecondary.Bold(true).Render("you  ")
+			indent := "     "
 			if msg.Role == "assistant" {
 				prefix = styleText.Bold(true).Render("vigil  ")
+				indent = "       "
 			}
-			b.WriteString(prefix + styleSubtext.Render(truncateRunes(strings.ReplaceAll(msg.Content, "\n", " "), innerW-8)))
-			b.WriteString("\n")
+			bodyW := innerW - lipgloss.Width(prefix)
+			if bodyW < 16 {
+				bodyW = 16
+			}
+			wrapped := wrapPreserveNewlines(strings.TrimSpace(msg.Content), bodyW)
+			if len(wrapped) > 5 {
+				wrapped = wrapped[:5]
+				wrapped[4] = truncateDisplay(wrapped[4], bodyW-1) + "…"
+			}
+			for li, wl := range wrapped {
+				if li == 0 {
+					b.WriteString(prefix + styleSubtext.Render(wl))
+				} else {
+					b.WriteString(indent + styleSubtext.Render(wl))
+				}
+				b.WriteString("\n")
+			}
 		}
 	}
 	if m.followUpLoading {

@@ -366,6 +366,31 @@ func TestGateResetAndResetAll(t *testing.T) {
 	}
 }
 
+func TestAssemblerPostgresMultiLineAndCommonCrashPatterns(t *testing.T) {
+	asm := NewAssembler()
+	base := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+
+	if ev := asm.Ingest(LogEntry{ContainerID: "pg", Service: "postgres", Timestamp: base, Message: "ERROR: duplicate key value violates unique constraint \"users_pkey\""}); ev != nil {
+		t.Fatalf("expected event to wait for continuation lines, got %+v", ev)
+	}
+	_ = asm.Ingest(LogEntry{ContainerID: "pg", Service: "postgres", Timestamp: base, Message: "DETAIL: Key (id)=(42) already exists."})
+	_ = asm.Ingest(LogEntry{ContainerID: "pg", Service: "postgres", Timestamp: base, Message: "STATEMENT: INSERT INTO users (id) VALUES (42);"})
+	ev := asm.Ingest(LogEntry{ContainerID: "pg", Service: "postgres", Timestamp: base, Message: "LOG: checkpoint starting"})
+	if ev == nil || !strings.Contains(ev.RawBlock, "DETAIL:") || !strings.Contains(ev.RawBlock, "STATEMENT:") {
+		t.Fatalf("expected Postgres DETAIL and STATEMENT grouped into RawBlock, got %+v", ev)
+	}
+
+	for _, line := range []string{
+		"listen tcp :8080: bind: address already in use",
+		"Error: listen EADDRINUSE: address already in use :::3000",
+		"java.lang.OutOfMemoryError: Java heap space",
+	} {
+		if _, _, ok := classifyLine(line); !ok {
+			t.Fatalf("expected line to be classified as error: %q", line)
+		}
+	}
+}
+
 func TestNormalizeOTelAndLog4jTimestamps(t *testing.T) {
 	otel1 := "[otel.javaagent 2026-12-30 14:42:17:605 +0000] [OkHttp http://localhost:4318/...] ERROR io.opentelemetry.exporter.otlp.internal.HttpExporter - Failed to export 10 metrics. The request could not be executed."
 	otel2 := "[otel.javaagent 2026-12-30 14:43:19:012 +0000] [OkHttp http://localhost:4318/...] ERROR io.opentelemetry.exporter.otlp.internal.HttpExporter - Failed to export 12 metrics. The request could not be executed."

@@ -60,11 +60,12 @@ type LogLine struct {
 
 // LifecycleEvent represents a Docker container lifecycle event such as die, oom, start, or restart.
 type LifecycleEvent struct {
-	ContainerID   string
-	ContainerName string
-	Action        string
-	ExitCode      string
-	Timestamp     time.Time
+	ContainerID    string
+	ContainerName  string
+	ComposeService string
+	Action         string
+	ExitCode       string
+	Timestamp      time.Time
 }
 
 // LogOptions configures live or historical Docker log retrieval.

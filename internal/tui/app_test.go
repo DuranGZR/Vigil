@@ -990,3 +990,102 @@ func TestDiagnosedIncidentSkipsAutoReanalysisAndPreservesOnFailure(t *testing.T)
 		t.Fatalf("expected error flash mentioning kept diagnosis, got %q (isErr=%v)", m.flashMsg, m.flashIsErr)
 	}
 }
+
+func TestV120AutoReconnectInitialTailMultiLineFollowUpAndVerify(t *testing.T) {
+	clip := &fakeClipboard{}
+	fakeDocker := &docker.FakeReader{
+		Targets: []docker.Target{{
+			Kind: docker.TargetKindCompose,
+			Name: "shop",
+			Containers: []docker.ContainerInfo{
+				{ID: "c-old", Name: "shop-api-1", ComposeProject: "shop", ComposeService: "api"},
+			},
+		}},
+	}
+	m := NewAppModel(context.Background(), Options{
+		Config:    config.Default(),
+		Docker:    fakeDocker,
+		Notifier:  notify.NewDispatcher(false, false, nil),
+		Clipboard: clip,
+	})
+	m.width = 140
+	m.height = 40
+	_ = m.attachTarget(fakeDocker.Targets[0])
+
+	// 1. Initial tail populates STREAM strictly at 0 tokens (no incidents created).
+	_, _ = m.Update(initialTailMsg{
+		sessionID: m.sessionID,
+		lines: []docker.LogLine{
+			{ContainerID: "c-old", Service: "api", Message: "ERROR should not trigger AI on initial tail", Timestamp: time.Now()},
+		},
+	})
+	if m.logRing.Len() != 1 || len(m.incidents) != 0 {
+		t.Fatalf("expected 1 tail line and 0 incidents, got ring=%d inc=%d", m.logRing.Len(), len(m.incidents))
+	}
+
+	// 2. Seed a diagnosed incident with VERIFY command & multi-line follow-up answer.
+	ev := detect.ErrorEvent{ID: "e1", Signature: "sig-v12", ContainerID: "c-old", Service: "api", Severity: detect.SeverityError, Headline: "boom", Timestamp: time.Now()}
+	var cmds []tea.Cmd
+	m.recordErrorEvent(ev, &cmds)
+	m.incidents[0].State = IncidentDiagnosed
+	m.incidents[0].Diagnosis = &agent.Diagnosis{
+		Summary:      "boom summary",
+		RootCause:    "missing guard",
+		SuggestedFix: "add guard",
+		Verification: "npm test -- orders.spec.ts",
+	}
+	m.incidents[0].FollowUps = []llm.Message{
+		{Role: "user", Content: "Could this affect guest checkout?"},
+		{Role: "assistant", Content: "Yes, this affects guest checkout.\nSecond detail line confirming optional chaining covers both paths."},
+	}
+	m.totalTokens = 512
+
+	view := m.View()
+	if !strings.Contains(view, "VERIFY") || !strings.Contains(view, "$ npm test -- orders.spec.ts") {
+		t.Fatalf("expected VERIFY command in View(), got:\n%s", view)
+	}
+	if !strings.Contains(view, "Second detail line confirming") {
+		t.Fatalf("expected multi-line follow-up answer rendered without truncation, got:\n%s", view)
+	}
+
+	// 3. Rebuilt container start event triggers refresh & rebind WITHOUT losing incidents or tokens.
+	rebuiltTarget := docker.Target{
+		Kind: docker.TargetKindCompose,
+		Name: "shop",
+		Containers: []docker.ContainerInfo{
+			{ID: "c-new-build", Name: "shop-api-1", ComposeProject: "shop", ComposeService: "api"},
+		},
+	}
+	_, lcCmd := m.Update(lifecycleMsg{
+		sessionID: m.sessionID,
+		ev:        docker.LifecycleEvent{ContainerID: "c-new-build", ContainerName: "shop-api-1", ComposeService: "api", Action: "start", Timestamp: time.Now()},
+	})
+	if lcCmd == nil {
+		t.Fatal("expected refresh command on new container ID start event")
+	}
+	_, _ = m.Update(targetRefreshedMsg{sessionID: m.sessionID, target: rebuiltTarget, service: "api"})
+	if m.activeTarget.Containers[0].ID != "c-new-build" {
+		t.Fatalf("expected activeTarget updated to c-new-build, got %s", m.activeTarget.Containers[0].ID)
+	}
+	if len(m.incidents) != 1 || m.totalTokens != 512 {
+		t.Fatalf("expected incidents & tokens preserved across rebind, got inc=%d tok=%d", len(m.incidents), m.totalTokens)
+	}
+	if !strings.Contains(strings.Join(m.logRing.Snapshot(), "\n"), "──── api reconnected") {
+		t.Fatal("expected reconnected divider in STREAM after rebuild")
+	}
+
+	// 4. Separate click targets on AI FIX PROMPT bar: Y compact and p preview.
+	lay := computeCockpitLayout(m)
+	_, compactCmd := m.Update(tea.MouseMsg{X: lay.leftOuterW + 2 + 28, Y: lay.h - 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	if compactCmd == nil {
+		t.Fatal("expected compact copy command when clicking Y compact")
+	}
+	_, _ = m.Update(compactCmd())
+	if !strings.Contains(m.flashMsg, "compact") {
+		t.Fatalf("expected compact copy flash, got %q", m.flashMsg)
+	}
+	_, _ = m.Update(tea.MouseMsg{X: lay.leftOuterW + 2 + 40, Y: lay.h - 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	if !m.promptPreviewOpen {
+		t.Fatal("expected prompt preview opened when clicking p preview")
+	}
+}

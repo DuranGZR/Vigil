@@ -243,6 +243,16 @@ type (
 		target string
 		err    error
 	}
+	initialTailMsg struct {
+		sessionID uint64
+		lines     []docker.LogLine
+	}
+	targetRefreshedMsg struct {
+		sessionID uint64
+		target    docker.Target
+		service   string
+		err       error
+	}
 )
 
 // NewAppModel constructs an AppModel wired to real or fake dependencies.
@@ -364,6 +374,30 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ingestLogLine(msg.line, &cmds)
 		return m, tea.Batch(cmds...)
 
+	case initialTailMsg:
+		if msg.sessionID != m.sessionID {
+			return m, nil
+		}
+		// Seed STREAM preview strictly at 0 tokens (do not feed into error assembler).
+		for _, l := range msg.lines {
+			cleanMsg := redact.Scrub(detect.StripANSI(l.Message))
+			display := cleanMsg
+			if l.Service != "" {
+				display = fmt.Sprintf("[%s] %s", l.Service, cleanMsg)
+			}
+			m.pushStreamLine(display)
+		}
+		return m, nil
+
+	case targetRefreshedMsg:
+		if msg.sessionID != m.sessionID {
+			return m, nil
+		}
+		if msg.err != nil || len(msg.target.Containers) == 0 {
+			return m, nil
+		}
+		return m, m.rebindTargetStreams(msg.target, msg.service)
+
 	case lifecycleMsg:
 		if msg.sessionID != m.sessionID {
 			return m, nil
@@ -376,9 +410,10 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "die", "stop", "kill", "oom":
 			m.containerUp[msg.ev.ContainerID] = false
 		case "start", "restart":
+			wasUp, known := m.containerUp[msg.ev.ContainerID]
 			m.containerUp[msg.ev.ContainerID] = true
-			svcName := msg.ev.ContainerName
-			if m.activeTarget != nil {
+			svcName := msg.ev.ComposeService
+			if svcName == "" && m.activeTarget != nil {
 				for _, c := range m.activeTarget.Containers {
 					if c.ID == msg.ev.ContainerID && c.ComposeService != "" {
 						svcName = c.ComposeService
@@ -386,11 +421,17 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					}
 				}
 			}
+			if svcName == "" {
+				svcName = msg.ev.ContainerName
+			}
 			ts := msg.ev.Timestamp
 			if ts.IsZero() {
 				ts = time.Now()
 			}
 			m.pushStreamLine(fmt.Sprintf("──── %s %s (%s) ────", svcName, msg.ev.Action, ts.Format("15:04:05")))
+			if m.dockerCli != nil && m.activeTarget != nil && (!known || !wasUp || msg.ev.Action == "restart") {
+				cmds = append(cmds, m.refreshTargetStreamsCmd(m.sessionID, m.activeTarget.Kind, m.activeTarget.Name, svcName))
+			}
 		}
 		if msg.ev.Action == "oom" || (msg.ev.Action == "die" && msg.ev.ExitCode != "" && msg.ev.ExitCode != "0") {
 			headline := fmt.Sprintf("Container %s %s (exit=%s)", msg.ev.ContainerName, msg.ev.Action, msg.ev.ExitCode)
@@ -1417,9 +1458,24 @@ func (m *AppModel) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	m.lastClickTime = time.Time{}
 
-	// Click directly on the AI FIX PROMPT footer bar inside DIAGNOSIS to copy full prompt.
+	// Click directly on the AI FIX PROMPT bar inside DIAGNOSIS: y full, Y compact, or p preview.
 	if !m.promptPreviewOpen && !m.ignoreManagerOpen && !m.helpOpen && len(m.incidents) > 0 && hovered == paneDiagnosis && msg.Y >= lay.h-8 && msg.Y <= lay.h-2 {
-		return m, m.copySelectedPromptCmd(false)
+		panelLeft := lay.leftOuterW
+		if m.zoomed {
+			panelLeft = 0
+		}
+		relX := msg.X - panelLeft - 2 // subtract left border(1) + padding(1)
+		switch {
+		case relX >= 25 && relX <= 36:
+			return m, m.copySelectedPromptCmd(true)
+		case relX >= 37 && relX <= 49:
+			m.promptPreviewOpen = true
+			m.promptScroll = 0
+			m.diagHScroll = 0
+			return m, nil
+		default:
+			return m, m.copySelectedPromptCmd(false)
+		}
 	}
 
 	// Click directly on a rule row inside the Muted Rules Manager.
@@ -1669,12 +1725,119 @@ func (m *AppModel) attachTarget(t docker.Target) tea.Cmd {
 	opts := docker.LogOptions{Since: time.Now(), Follow: true}
 	sid := m.sessionID
 	m.streamLines, m.streamErrs = docker.FanInLogs(m.watchCtx, m.dockerCli, t.Containers, opts)
-	m.streamEvents, _ = m.dockerCli.WatchEvents(m.watchCtx, ids)
+	m.streamEvents, _ = docker.WatchEventsForTarget(m.watchCtx, m.dockerCli, t)
 
 	return tea.Batch(
 		waitForLogLine(sid, m.streamLines, m.streamErrs),
 		waitForEvent(sid, m.streamEvents),
 		m.pollStatsCmd(),
+		m.initialTailCmd(sid, t.Containers),
+	)
+}
+
+func (m *AppModel) initialTailCmd(sid uint64, containers []docker.ContainerInfo) tea.Cmd {
+	if m.dockerCli == nil || len(containers) == 0 {
+		return nil
+	}
+	cli := m.dockerCli
+	ctx := m.watchCtx
+	copied := append([]docker.ContainerInfo(nil), containers...)
+	return func() tea.Msg {
+		tctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		defer cancel()
+		var all []docker.LogLine
+		for _, c := range copied {
+			lines, err := cli.FetchLogs(tctx, c.ID, docker.LogOptions{Tail: "20"})
+			if err != nil {
+				continue
+			}
+			all = append(all, lines...)
+		}
+		sort.SliceStable(all, func(i, j int) bool {
+			return all[i].Timestamp.Before(all[j].Timestamp)
+		})
+		if len(all) > 40 {
+			all = all[len(all)-40:]
+		}
+		return initialTailMsg{sessionID: sid, lines: all}
+	}
+}
+
+func (m *AppModel) refreshTargetStreamsCmd(sid uint64, kind, name, service string) tea.Cmd {
+	if m.dockerCli == nil {
+		return nil
+	}
+	cli := m.dockerCli
+	ctx := m.watchCtx
+	return func() tea.Msg {
+		tctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		targets, err := cli.ListTargets(tctx)
+		if err != nil {
+			return targetRefreshedMsg{sessionID: sid, service: service, err: err}
+		}
+		for _, t := range targets {
+			if t.Kind == kind && strings.EqualFold(t.Name, name) {
+				return targetRefreshedMsg{sessionID: sid, target: t, service: service}
+			}
+		}
+		return targetRefreshedMsg{sessionID: sid, service: service, err: fmt.Errorf("target %s not found", name)}
+	}
+}
+
+// rebindTargetStreams swaps log & event streams to updated containers (e.g. after compose rebuild)
+// while preserving incidents, log history, token counters, filters, and pane layout.
+func (m *AppModel) rebindTargetStreams(t docker.Target, service string) tea.Cmd {
+	m.detachTarget()
+	m.watchCtx, m.watchCancel = context.WithCancel(m.parentCtx)
+
+	tCopy := t
+	m.activeTarget = &tCopy
+	m.containerUp = make(map[string]bool, len(t.Containers))
+	var mounts []docker.Mount
+	for _, c := range t.Containers {
+		m.containerUp[c.ID] = true
+		mounts = append(mounts, c.Mounts...)
+	}
+
+	var pol *redact.Policy
+	if m.sourceRoot != "" {
+		if p, err := redact.NewPolicy(m.sourceRoot); err == nil {
+			pol = p
+		}
+	}
+	reg, _ := tools.NewDetectiveRegistry(tools.Options{
+		SourceRoot: m.sourceRoot,
+		Mounts:     mounts,
+		Docker:     m.dockerCli,
+		Containers: t.Containers,
+	})
+	m.investigator = agent.NewInvestigator(m.provider, reg, agent.Config{
+		Model:          m.cfg.Model,
+		MaxSteps:       4,
+		SourcePolicy:   pol,
+		ContainerMount: mounts,
+	})
+
+	if service == "" {
+		service = t.Name
+	}
+	m.pushStreamLine(fmt.Sprintf("──── %s reconnected (%s) ────", service, time.Now().Format("15:04:05")))
+
+	if m.dockerCli == nil {
+		return m.setFlash("reconnected "+service, false)
+	}
+
+	opts := docker.LogOptions{Since: time.Now().Add(-5 * time.Second), Follow: true}
+	sid := m.sessionID
+	m.streamLines, m.streamErrs = docker.FanInLogs(m.watchCtx, m.dockerCli, t.Containers, opts)
+	m.streamEvents, _ = docker.WatchEventsForTarget(m.watchCtx, m.dockerCli, t)
+
+	return tea.Batch(
+		waitForLogLine(sid, m.streamLines, m.streamErrs),
+		waitForEvent(sid, m.streamEvents),
+		m.pollStatsCmd(),
+		m.setFlash("reconnected "+service, false),
 	)
 }
 

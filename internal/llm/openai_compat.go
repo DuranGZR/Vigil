@@ -173,7 +173,7 @@ func (c *OpenAICompatClient) doOnce(ctx context.Context, endpoint string, payloa
 		retryable := httpResp.StatusCode == http.StatusTooManyRequests ||
 			httpResp.StatusCode == http.StatusBadGateway ||
 			httpResp.StatusCode == http.StatusServiceUnavailable
-		snippet := strings.TrimSpace(string(body))
+		snippet := extractAPIErrorMessage(body)
 		if len(snippet) > maxErrBodyBytes {
 			snippet = snippet[:maxErrBodyBytes] + "..."
 		}
@@ -182,7 +182,7 @@ func (c *OpenAICompatClient) doOnce(ctx context.Context, endpoint string, payloa
 		if c.apiKey.IsSet() {
 			snippet = strings.ReplaceAll(snippet, c.apiKey.Value(), "[REDACTED]")
 		}
-		return Response{}, retryable, fmt.Errorf("llm returned HTTP %d: %s", httpResp.StatusCode, snippet)
+		return Response{}, retryable, fmt.Errorf("HTTP %d: %s", httpResp.StatusCode, snippet)
 	}
 
 	var wResp wireResponse
@@ -227,6 +227,23 @@ func (c *OpenAICompatClient) doOnce(ctx context.Context, endpoint string, payloa
 			TotalTokens:      wResp.Usage.TotalTokens,
 		},
 	}, false, nil
+}
+
+func extractAPIErrorMessage(body []byte) string {
+	type apiErrEnvelope struct {
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	var obj apiErrEnvelope
+	if err := json.Unmarshal(body, &obj); err == nil && obj.Error != nil && strings.TrimSpace(obj.Error.Message) != "" {
+		return strings.TrimSpace(obj.Error.Message)
+	}
+	var arr []apiErrEnvelope
+	if err := json.Unmarshal(body, &arr); err == nil && len(arr) > 0 && arr[0].Error != nil && strings.TrimSpace(arr[0].Error.Message) != "" {
+		return strings.TrimSpace(arr[0].Error.Message)
+	}
+	return strings.TrimSpace(string(body))
 }
 
 func toWireMessages(msgs []Message) []wireMessage {
