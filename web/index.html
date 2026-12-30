@@ -26,7 +26,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=1.2.0" />
+  <link rel="stylesheet" href="styles.css?v=1.2.1" />
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
@@ -336,7 +336,7 @@
               <span id="playerClock">00:00 / 00:31</span>
             </div>
             <div class="player-video-wrap" id="videoWrap">
-              <video id="demoVideo" class="demo-video" src="assets/demo.mp4" poster="assets/demo-poster.png" muted playsinline loop preload="metadata"></video>
+              <video id="demoVideo" class="demo-video" src="assets/demo.mp4?v=1.2.1" poster="assets/demo-poster.png?v=1.2.1" muted playsinline loop preload="metadata"></video>
               <button type="button" class="video-overlay-play" id="videoOverlayPlay" aria-label="Play walkthrough video">▶</button>
             </div>
             <div class="player-caption-bar">
@@ -407,7 +407,7 @@
               </div>
               <div class="ba-divider" id="baDivider"></div>
               <div class="ba-handle" id="baHandle">↔</div>
-              <input type="range" min="10" max="90" value="50" class="ba-range" id="baRange" aria-label="Compare raw Docker logs and vigil diagnosis" />
+              <input type="range" min="0" max="100" value="50" class="ba-range" id="baRange" aria-label="Compare raw Docker logs and vigil diagnosis" />
             </div>
           </div>
         </div>
@@ -601,6 +601,6 @@ vigil</div>
     </div>
   </footer>
 
-  <script src="app.js?v=1.2.0"></script>
+  <script src="app.js?v=1.2.1"></script>
 </body>
 </html>

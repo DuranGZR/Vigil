@@ -392,6 +392,8 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   const rulerLeft = document.querySelector(".ruler-left");
   const rulerRight = document.querySelector(".ruler-right");
   const storyChaptersEl = document.getElementById("storyChapters");
+  const storyStageWrapEl = document.querySelector(".story-stage-wrap");
+  let storySyncFn = null;
   const prefersReduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function maxScrollY() {
@@ -447,12 +449,14 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
       }
     }
 
-    // Continuous Story Rail progress based on viewport center
-    if (storyChaptersEl && !storyManualLock) {
+    // Continuous Story Rail progress & sticky-card alignment sync
+    if (storySyncFn) {
+      storySyncFn();
+    } else if (storyChaptersEl && !storyManualLock) {
       const sr = storyChaptersEl.getBoundingClientRect();
       const railEl = document.getElementById("storyRailFill");
       if (railEl && sr.height > 0) {
-        const anchor = window.innerHeight * 0.48;
+        const anchor = window.innerHeight * 0.42;
         const progress = Math.min(1, Math.max(0, (anchor - sr.top) / sr.height));
         const fillPct = Math.max(8, progress * 100);
         railEl.style.height = `${fillPct.toFixed(1)}%`;
@@ -856,14 +860,42 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     p.addEventListener("click", () => setStep(Number(p.dataset.stageBtn), true));
   });
 
-  const chapterObs = new IntersectionObserver((entries) => {
-    // Only auto-switch chapters via scroll on desktop (> 1024px) where chapters are stacked
+  storySyncFn = () => {
+    if (!storyChaptersEl || storyManualLock) return;
+    const sr = storyChaptersEl.getBoundingClientRect();
+    let alignY = window.innerHeight * 0.36;
+    if (storyStageWrapEl && window.innerWidth > 1024) {
+      const stageR = storyStageWrapEl.getBoundingClientRect();
+      if (stageR.height > 0) alignY = stageR.top + stageR.height * 0.42;
+    }
+
+    if (storyRailFill && sr.height > 0) {
+      const progress = Math.min(1, Math.max(0, (alignY - sr.top) / sr.height));
+      const fillPct = Math.max(8, progress * 100);
+      storyRailFill.style.height = `${fillPct.toFixed(1)}%`;
+    }
+
+    // Only auto-switch chapters via scroll on desktop (> 1024px) where chapters are stacked beside the sticky card
     if (window.innerWidth <= 1024) return;
-    entries.forEach((e) => {
-      if (e.isIntersecting) setStep(Number(e.target.dataset.step), false);
+    if (sr.top >= window.innerHeight || sr.bottom <= 0) return;
+
+    let bestIdx = currentStep;
+    let bestDist = Infinity;
+    chapters.forEach((ch, i) => {
+      const heading = ch.querySelector("h3") || ch;
+      const hr = heading.getBoundingClientRect();
+      const headingCenter = hr.top + hr.height * 0.5;
+      const dist = Math.abs(headingCenter - alignY);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
     });
-  }, { rootMargin: "-38% 0px -42% 0px", threshold: 0.05 });
-  chapters.forEach((ch) => chapterObs.observe(ch));
+    if (bestIdx !== currentStep) {
+      setStep(bestIdx, false);
+    }
+  };
+  storySyncFn();
 
   // ---------- 02 Tabbed Demo Stage ----------
   const demoPanelFlow = document.getElementById("demoPanelFlow");
@@ -893,8 +925,8 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   const baHandle = document.getElementById("baHandle");
   function updateBA(val) {
     baAfter.style.clipPath = `inset(0 0 0 ${val}%)`;
-    baDivider.style.left = `${val}%`;
-    baHandle.style.left = `${val}%`;
+    baDivider.style.left = `clamp(0.5px, ${val}%, calc(100% - 0.5px))`;
+    baHandle.style.left = `clamp(18px, ${val}%, calc(100% - 18px))`;
   }
   baRange.addEventListener("input", () => updateBA(baRange.value));
   updateBA(50);
