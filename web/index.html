@@ -63,7 +63,7 @@
         </h1>
 
         <p class="hero-sub" data-i18n="hero.sub">
-          Attach vigil beside your editor. It watches live Docker Compose logs at zero token cost, investigates root cause with 5 read-only tools, and hands you a ready-to-paste Fix Prompt on one keypress.
+          Zero-token Docker log watchdog. Press [y] to copy a root-cause Fix Prompt.
         </p>
 
         <div class="install-block">
@@ -95,11 +95,6 @@
 
       <!-- Interactive 2-panel Obsidian TUI Cockpit -->
       <div class="cockpit-wrap reveal in">
-        <div class="cockpit-hint-bar">
-          <span data-i18n="tui.hint">Interactive cockpit — click incidents, press j/k, /, p, or y to copy real Fix Prompt.</span>
-          <span data-i18n="tui.badge">Obsidian Minimal · 2-panel live view</span>
-        </div>
-
         <div class="cockpit-frame" id="heroCockpit">
           <div class="tui-header">
             <div class="tui-header-left">
@@ -183,9 +178,6 @@
         <div class="eyebrow"><span class="num">[01]</span><span data-i18n="story.eyebrow">scroll narrative</span></div>
         <div>
           <h2 class="section-title" data-i18n-html="story.title">Four quiet steps from crash to <em>fix prompt.</em></h2>
-          <p class="section-lead" data-i18n="story.lead">
-            Scroll through how vigil stays completely free during healthy development and wakes up only when something actually breaks.
-          </p>
         </div>
       </div>
 
@@ -196,45 +188,25 @@
           <article class="chapter active" data-step="0">
             <div class="chapter-index">01 / 04 — WATCH</div>
             <h3 data-i18n-html="ch1.title">Silence costs <em>zero tokens.</em></h3>
-            <p data-i18n="ch1.body">
-              vigil connects straight to the Docker Engine SDK, groups Compose services automatically, strips ANSI escape clutter, and buffers the latest lines in fixed memory. Until a real error hits, no LLM call is ever made.
-            </p>
-            <div class="chapter-tags">
-              <span>Docker SDK</span><span>ANSI Strip</span><span>Fixed Ring Buffer</span><span>CloseOnCancel</span>
-            </div>
+            <p data-i18n="ch1.body">No LLM call runs until a real error hits your logs.</p>
           </article>
 
           <article class="chapter" data-step="1">
             <div class="chapter-index">02 / 04 — DETECT &amp; DEDUP</div>
             <h3 data-i18n-html="ch2.title">Noise collapses into <em>signal.</em></h3>
-            <p data-i18n="ch2.body">
-              Multi-line Python, Node, Go, and JSON stacktraces are assembled cleanly and fingerprinted via SHA-256. Repeated crashes fold into a single ×N row with a 12×10s sparkline, cooldown window, circuit breaker, and .vigilignore rules.
-            </p>
-            <div class="chapter-tags">
-              <span>SHA-256 Sig</span><span>Cooldown</span><span>Circuit Breaker</span><span>.vigilignore</span>
-            </div>
+            <p data-i18n="ch2.body">Repeated crashes fold into ×N rows with sparkline storm guards.</p>
           </article>
 
           <article class="chapter" data-step="2">
             <div class="chapter-index">03 / 04 — INVESTIGATE</div>
             <h3 data-i18n-html="ch3.title">A detective that <em>cannot break code.</em></h3>
-            <p data-i18n="ch3.body">
-              Instead of guessing from one log line, the bounded 5-step investigator calls 5 strictly read-only tools across your host repo (with WSL2 mount translation), recent git diff, sibling container logs, and live resource stats.
-            </p>
-            <div class="chapter-tags">
-              <span>read_file</span><span>search_code</span><span>git_diff</span><span>docker_logs</span><span>docker_inspect</span>
-            </div>
+            <p data-i18n="ch3.body">5 read-only tools inspect source files, git diff, and sibling logs.</p>
           </article>
 
           <article class="chapter" data-step="3">
             <div class="chapter-index">04 / 04 — EXPORT</div>
             <h3 data-i18n-html="ch4.title">One key straight into your <em>coding agent.</em></h3>
-            <p data-i18n="ch4.body">
-              Press [y] to copy a redacted Markdown Fix Prompt containing the exact >>> line marker, root cause, git diff hint, surrounding logs, and verification command—ready for Cursor, Claude Code, Antigravity, Codex, or OpenCode.
-            </p>
-            <div class="chapter-tags">
-              <span>[y] Full Bundle</span><span>[Y] Compact</span><span>[p] Preview</span><span>.vigil/history/</span>
-            </div>
+            <p data-i18n="ch4.body">[y] copies a redacted Markdown Fix Prompt for any coding agent.</p>
           </article>
         </div>
 
@@ -322,100 +294,106 @@
         <div class="eyebrow"><span class="num">[02]</span><span data-i18n="demo.eyebrow">in action</span></div>
         <div>
           <h2 class="section-title" data-i18n-html="demo.title">Drag the split. <em>Watch the loop.</em></h2>
-          <p class="section-lead" data-i18n="demo.lead">
-            Compare raw container noise against a structured vigil diagnosis, or play the interactive 30-second walkthrough from crash to Fix Prompt.
-          </p>
         </div>
       </div>
 
-      <div class="demo-stack">
-        <!-- Draggable Before / After comparison -->
-        <div class="ba-wrap reveal">
-          <div class="ba-labels">
-            <span data-i18n="demo.beforeLabel">BEFORE · RAW DOCKER LOGS</span>
-            <span class="after-lbl" data-i18n="demo.afterLabel">AFTER · VIGIL ROOT CAUSE &amp; [y] PROMPT</span>
-          </div>
-          <div class="ba-stage" id="baStage">
-            <div class="ba-pane ba-before">
-              <div>2026-12-30T10:02:11.019Z INFO POST /api/v1/checkout 200 18ms req=9a8e</div>
-              <div>2026-12-30T10:02:12.441Z INFO worker job.email_receipt completed id=984</div>
-              <div>2026-12-30T10:02:13.008Z WARN postgres pool=17/20 waiting=0</div>
-              <div class="noisy-err">2026-12-30T10:02:14.110Z ERROR TypeError: Cannot read properties of undefined (reading 'discount')</div>
-              <div class="noisy-err">    at calculateTotal (/app/src/orders.ts:42:34)</div>
-              <div class="noisy-err">    at Layer.handle [as handle_request] (/app/node_modules/express/lib/router/layer.js:95:5)</div>
-              <div class="noisy-err">    at next (/app/node_modules/express/lib/router/route.js:149:13)</div>
-              <div class="noisy-err">    at checkoutHandler (/app/src/routes/checkout.ts:19:18)</div>
-              <div>2026-12-30T10:02:14.889Z INFO GET /healthz 200 1ms</div>
-              <div class="noisy-err">2026-12-30T10:02:15.203Z ERROR TypeError: Cannot read properties of undefined (reading 'discount')</div>
-              <div>2026-12-30T10:02:16.100Z INFO worker retry queue depth=0</div>
+      <div class="demo-stage-box reveal">
+        <div class="demo-tabs" role="tablist" aria-label="Demo view">
+          <button type="button" class="active" data-demo-tab="flow" data-i18n="demo.tabFlow">0:30 Live Flow</button>
+          <button type="button" data-demo-tab="compare" data-i18n="demo.tabCompare">Before / After</button>
+        </div>
+
+        <!-- Panel 1: Interactive 30s Walkthrough Cinema Player -->
+        <div class="demo-panel active" id="demoPanelFlow">
+          <div class="player-frame">
+            <div class="player-head">
+              <span data-i18n="player.title">WALKTHROUGH · LIVE DOCKER COMPOSE SESSION (0:30)</span>
+              <span id="playerClock">00:00 / 00:30</span>
             </div>
-            <div class="ba-pane ba-after" id="baAfter">
-              <div class="ba-after-inner">
-                <div class="ba-after-col">
-                  <div class="ba-after-title" data-i18n="demo.afterDiag">● DIAGNOSED · 3 READ-ONLY TOOLS · 685 TOKENS</div>
-                  <div class="ba-after-root">calculateTotal() crashes when cart.promo is undefined on /checkout.</div>
-                  <div style="color:#10b981;margin-bottom:6px;">✓ git_diff pinpointed removed optional chaining in checkout.ts:19</div>
-                  <div style="color:#a1a1aa;" data-i18n="demo.afterHint">→ Press [y] to paste the full Markdown prompt into Cursor / Claude Code / Codex</div>
+            <div class="player-screen">
+              <div class="player-terminal" id="playerTerminal">
+                <div class="pline on" data-t="0">$ vigil -c shop-api --src .</div>
+                <div class="pline" data-t="2">● watching 3 containers · 0 tokens idle</div>
+                <div class="pline" data-t="4">[api] 10:02:11 INFO POST /checkout 200 18ms</div>
+                <div class="pline err" data-t="7">[api] 10:02:14 ERROR TypeError: reading 'discount'</div>
+                <div class="pline err" data-t="9">    at calculateTotal (/app/src/orders.ts:42:34)</div>
+                <div class="pline am" data-t="12">● deduped ×4 [SPIKE] · starting detective loop…</div>
+                <div class="pline" data-t="15">→ read_file(src/orders.ts:39-45)  [redacted]</div>
+                <div class="pline" data-t="17">→ git_diff(src/routes/checkout.ts)</div>
+                <div class="pline" data-t="19">→ docker_logs(postgres, tail=30)</div>
+                <div class="pline ok" data-t="22">✓ root cause isolated in 2.4s (685 tok)</div>
+                <div class="pline ok" data-t="25">[y] copied full AI Fix Prompt to clipboard</div>
+              </div>
+              <div class="player-side">
+                <div class="toast-mock" id="playerToast">
+                  <div class="t-k" data-i18n="player.toastTitle">Windows Toast Notification</div>
+                  <div class="t-v">vigil [api] ERROR</div>
+                  <div style="color:#a1a1aa;margin-top:4px;">calculateTotal() crashes on /checkout (src/orders.ts:42)</div>
                 </div>
-                <div class="ba-after-col">
-                  <div class="diag-code">
-                    <div class="cl"><span class="gutter">41</span><span>const shipping = subtotal &gt; 500 ? 0 : 39</span></div>
-                    <div class="cl hit"><span class="gutter">&gt;&gt;&gt;</span><span>const finalTotal = subtotal + shipping - cart.promo.discount</span></div>
-                    <div class="cl"><span class="gutter">43</span><span>return Math.max(0, finalTotal)</span></div>
-                  </div>
-                  <div class="ba-after-verify">verify: npm test -- orders.spec.ts</div>
+                <div class="caption-box">
+                  <div class="c-phase" id="playerPhase">00:00 · ATTACH</div>
+                  <p id="playerCaption">Start vigil in a side terminal and attach directly to your Compose project.</p>
                 </div>
               </div>
             </div>
-            <div class="ba-divider" id="baDivider"></div>
-            <div class="ba-handle" id="baHandle">↔</div>
-            <input type="range" min="10" max="90" value="50" class="ba-range" id="baRange" aria-label="Compare raw Docker logs and vigil diagnosis" />
+            <div class="player-controls">
+              <button type="button" class="play-btn" id="playerToggle" aria-label="Play or pause walkthrough">▶</button>
+              <div class="scrubber">
+                <div class="scrubber-track"><div class="scrubber-fill" id="playerFill"></div></div>
+                <input type="range" min="0" max="30" step="0.2" value="0" id="playerScrub" aria-label="Walkthrough timeline" />
+              </div>
+              <div class="chapter-jumps">
+                <button type="button" data-jump="0" class="active" data-i18n="jump.watch">0:00 Watch</button>
+                <button type="button" data-jump="7" data-i18n="jump.crash">0:07 Crash</button>
+                <button type="button" data-jump="14" data-i18n="jump.detective">0:14 Detective</button>
+                <button type="button" data-jump="22" data-i18n="jump.prompt">0:22 Prompt</button>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- Interactive 30s Walkthrough Cinema Player -->
-        <div class="player-frame reveal">
-          <div class="player-head">
-            <span data-i18n="player.title">WALKTHROUGH · LIVE DOCKER COMPOSE SESSION (0:30)</span>
-            <span id="playerClock">00:00 / 00:30</span>
-          </div>
-          <div class="player-screen">
-            <div class="player-terminal" id="playerTerminal">
-              <div class="pline on" data-t="0">$ vigil -c shop-api --src .</div>
-              <div class="pline" data-t="2">● watching 3 containers · 0 tokens idle</div>
-              <div class="pline" data-t="4">[api] 10:02:11 INFO POST /checkout 200 18ms</div>
-              <div class="pline err" data-t="7">[api] 10:02:14 ERROR TypeError: reading 'discount'</div>
-              <div class="pline err" data-t="9">    at calculateTotal (/app/src/orders.ts:42:34)</div>
-              <div class="pline am" data-t="12">● deduped ×4 [SPIKE] · starting detective loop…</div>
-              <div class="pline" data-t="15">→ read_file(src/orders.ts:39-45)  [redacted]</div>
-              <div class="pline" data-t="17">→ git_diff(src/routes/checkout.ts)</div>
-              <div class="pline" data-t="19">→ docker_logs(postgres, tail=30)</div>
-              <div class="pline ok" data-t="22">✓ root cause isolated in 2.4s (685 tok)</div>
-              <div class="pline ok" data-t="25">[y] copied full AI Fix Prompt to clipboard</div>
+        <!-- Panel 2: Draggable Before / After comparison -->
+        <div class="demo-panel" id="demoPanelCompare">
+          <div class="ba-wrap">
+            <div class="ba-labels">
+              <span data-i18n="demo.beforeLabel">BEFORE · RAW DOCKER LOGS</span>
+              <span class="after-lbl" data-i18n="demo.afterLabel">AFTER · VIGIL ROOT CAUSE &amp; [y] PROMPT</span>
             </div>
-            <div class="player-side">
-              <div class="toast-mock" id="playerToast">
-                <div class="t-k" data-i18n="player.toastTitle">Windows Toast Notification</div>
-                <div class="t-v">vigil [api] ERROR</div>
-                <div style="color:#a1a1aa;margin-top:4px;">calculateTotal() crashes on /checkout (src/orders.ts:42)</div>
+            <div class="ba-stage" id="baStage">
+              <div class="ba-pane ba-before">
+                <div>2026-12-30T10:02:11.019Z INFO POST /api/v1/checkout 200 18ms req=9a8e</div>
+                <div>2026-12-30T10:02:12.441Z INFO worker job.email_receipt completed id=984</div>
+                <div>2026-12-30T10:02:13.008Z WARN postgres pool=17/20 waiting=0</div>
+                <div class="noisy-err">2026-12-30T10:02:14.110Z ERROR TypeError: Cannot read properties of undefined (reading 'discount')</div>
+                <div class="noisy-err">    at calculateTotal (/app/src/orders.ts:42:34)</div>
+                <div class="noisy-err">    at Layer.handle [as handle_request] (/app/node_modules/express/lib/router/layer.js:95:5)</div>
+                <div class="noisy-err">    at next (/app/node_modules/express/lib/router/route.js:149:13)</div>
+                <div class="noisy-err">    at checkoutHandler (/app/src/routes/checkout.ts:19:18)</div>
+                <div>2026-12-30T10:02:14.889Z INFO GET /healthz 200 1ms</div>
+                <div class="noisy-err">2026-12-30T10:02:15.203Z ERROR TypeError: Cannot read properties of undefined (reading 'discount')</div>
+                <div>2026-12-30T10:02:16.100Z INFO worker retry queue depth=0</div>
               </div>
-              <div class="caption-box">
-                <div class="c-phase" id="playerPhase">00:00 · ATTACH</div>
-                <p id="playerCaption">Start vigil in a side terminal and attach directly to your Compose project without touching your containers.</p>
+              <div class="ba-pane ba-after" id="baAfter">
+                <div class="ba-after-inner">
+                  <div class="ba-after-col">
+                    <div class="ba-after-title" data-i18n="demo.afterDiag">● DIAGNOSED · 3 READ-ONLY TOOLS · 685 TOKENS</div>
+                    <div class="ba-after-root">calculateTotal() crashes when cart.promo is undefined on /checkout.</div>
+                    <div style="color:#10b981;margin-bottom:6px;">✓ git_diff pinpointed removed optional chaining in checkout.ts:19</div>
+                    <div style="color:#a1a1aa;" data-i18n="demo.afterHint">→ Press [y] to paste the full Markdown prompt into Cursor / Claude Code / Codex</div>
+                  </div>
+                  <div class="ba-after-col">
+                    <div class="diag-code">
+                      <div class="cl"><span class="gutter">41</span><span>const shipping = subtotal &gt; 500 ? 0 : 39</span></div>
+                      <div class="cl hit"><span class="gutter">&gt;&gt;&gt;</span><span>const finalTotal = subtotal + shipping - cart.promo.discount</span></div>
+                      <div class="cl"><span class="gutter">43</span><span>return Math.max(0, finalTotal)</span></div>
+                    </div>
+                    <div class="ba-after-verify">verify: npm test -- orders.spec.ts</div>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-          <div class="player-controls">
-            <button type="button" class="play-btn" id="playerToggle" aria-label="Play or pause walkthrough">▶</button>
-            <div class="scrubber">
-              <div class="scrubber-track"><div class="scrubber-fill" id="playerFill"></div></div>
-              <input type="range" min="0" max="30" step="0.2" value="0" id="playerScrub" aria-label="Walkthrough timeline" />
-            </div>
-            <div class="chapter-jumps">
-              <button type="button" data-jump="0" class="active" data-i18n="jump.watch">0:00 Watch</button>
-              <button type="button" data-jump="7" data-i18n="jump.crash">0:07 Crash</button>
-              <button type="button" data-jump="14" data-i18n="jump.detective">0:14 Detective</button>
-              <button type="button" data-jump="22" data-i18n="jump.prompt">0:22 Prompt</button>
+              <div class="ba-divider" id="baDivider"></div>
+              <div class="ba-handle" id="baHandle">↔</div>
+              <input type="range" min="10" max="90" value="50" class="ba-range" id="baRange" aria-label="Compare raw Docker logs and vigil diagnosis" />
             </div>
           </div>
         </div>
@@ -431,9 +409,6 @@
         <div class="eyebrow"><span class="num">[03]</span><span data-i18n="arch.eyebrow">blueprint</span></div>
         <div>
           <h2 class="section-title" data-i18n-html="arch.title">Engineered for <em>daily production work.</em></h2>
-          <p class="section-lead" data-i18n="arch.lead">
-            Six sharp subsystems with zero unnecessary dependencies, built in typed Go with full race-detector test coverage across all 11 packages.
-          </p>
         </div>
       </div>
 
@@ -443,7 +418,7 @@
           <div class="bp-cell-top">
             <div class="bp-idx" data-i18n="bp1.idx">01 · NOISE CONTROL</div>
             <h4 data-i18n="bp1.title">Storm Protection</h4>
-            <p data-i18n="bp1.body">SHA-256 deduplication, 60s cooldown, 5/min LLM circuit breaker, .vigilignore rules, and live 12×10s sparklines stop crash loops from burning quota.</p>
+            <p data-i18n="bp1.body">Dedup, 60s cooldown, circuit breaker, .vigilignore.</p>
           </div>
           <div class="bp-artifact">
             <span class="bp-spark" id="liveSpark">·····▂·▃▃▃<span class="pk">█</span></span>
@@ -456,7 +431,7 @@
           <div class="bp-cell-top">
             <div class="bp-idx" data-i18n="bp2.idx">02 · PRIVACY</div>
             <h4 data-i18n="bp2.title">Security by Default</h4>
-            <p data-i18n="bp2.body">Scrubs API keys, JWTs, Bearer tokens, URL passwords, and PEM blocks before LLM calls or clipboard copies. Symlink and .env reads are strictly denied.</p>
+            <p data-i18n="bp2.body">Scrubs secrets; blocks .env, keys, and symlinks.</p>
           </div>
           <div class="bp-artifact">
             <div id="redactSample">Authorization: Bearer <span class="redact-badge">[REDACTED]</span></div>
@@ -470,7 +445,7 @@
           <div class="bp-cell-top">
             <div class="bp-idx" data-i18n="bp3.idx">03 · TELEMETRY</div>
             <h4 data-i18n="bp3.title">CPU / RAM &amp; OOM Guard</h4>
-            <p data-i18n="bp3.body">Streams live container resource metrics alongside logs and raises early-warning incidents before the kernel kills your container at 90% / 95% memory.</p>
+            <p data-i18n="bp3.body">Live stats with 90% / 95% OOM early alerts.</p>
           </div>
           <div class="bp-artifact">
             <div style="display:flex;justify-content:space-between;"><span>api memory</span><span id="oomPct">62%</span></div>
@@ -484,7 +459,7 @@
           <div class="bp-cell-top">
             <div class="bp-idx" data-i18n="bp4.idx">04 · PROVIDERS</div>
             <h4 data-i18n="bp4.title">Bring Any LLM</h4>
-            <p data-i18n="bp4.body">Provider-agnostic OpenAI-compatible client. Start free with Gemini AI Studio, run completely offline with Ollama, or plug in OpenAI and OpenRouter.</p>
+            <p data-i18n="bp4.body">Gemini AI Studio, offline Ollama, OpenAI, OpenRouter.</p>
           </div>
           <div class="bp-artifact">
             <div class="prov-tabs" id="provTabs">
@@ -503,7 +478,7 @@ GEMINI_API_KEY=AIza...</div>
           <div class="bp-cell-top">
             <div class="bp-idx" data-i18n="bp5.idx">05 · MEMORY</div>
             <h4 data-i18n="bp5.title">Session History</h4>
-            <p data-i18n="bp5.body">Every diagnosis is persisted as a redacted Markdown report under .vigil/history/ so you never lose a root cause when you close the terminal.</p>
+            <p data-i18n="bp5.body">Redacted Markdown reports saved in .vigil/history/.</p>
           </div>
           <div class="bp-artifact" style="font-size:10.5px;">
             <div style="color:#fafafa;">$ vigil history --src .</div>
@@ -518,7 +493,7 @@ GEMINI_API_KEY=AIza...</div>
           <div class="bp-cell-top">
             <div class="bp-idx" data-i18n="bp6.idx">06 · NATIVE</div>
             <h4 data-i18n="bp6.title">Cross-Platform Go</h4>
-            <p data-i18n="bp6.body">Compiles to a fast single binary with Windows WinRT Toast alerts, hidden-window UTF-8 clipboard, WSL2 mount translation, and macOS/Linux support.</p>
+            <p data-i18n="bp6.body">Single Go binary with Toast alerts and WSL2 paths.</p>
           </div>
           <div class="bp-artifact" style="font-size:10.5px;">
             <div style="color:#a1a1aa;">/host_mnt/c/Projects/app</div>
@@ -538,9 +513,6 @@ GEMINI_API_KEY=AIza...</div>
         <div class="eyebrow"><span class="num">[04]</span><span data-i18n="keys.eyebrow">quickstart &amp; controls</span></div>
         <div>
           <h2 class="section-title" data-i18n-html="keys.title">Three commands in. <em>Everything on one key.</em></h2>
-          <p class="section-lead" data-i18n="keys.lead">
-            Configure your key once globally and run vigil from any project folder. Press any key below on your real keyboard to inspect its action.
-          </p>
         </div>
       </div>
 
@@ -575,7 +547,10 @@ vigil</div>
       </div>
 
       <div class="kb-wrap reveal">
-        <div class="kb-grid" id="kbGrid"></div>
+        <div>
+          <div class="kb-grid" id="kbGrid"></div>
+          <div class="kb-secondary" id="kbSecondary"></div>
+        </div>
         <div class="kb-detail">
           <div class="cross cross-tl" aria-hidden="true"></div>
           <div class="cross cross-br" aria-hidden="true"></div>

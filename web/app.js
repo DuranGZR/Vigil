@@ -8,12 +8,10 @@
       "nav.keys": "keys",
       "hero.title1": "Catch Docker crashes",
       "hero.title2": "before your users do.",
-      "hero.sub": "Attach vigil beside your editor. It watches live Docker Compose logs at zero token cost, investigates root cause with 5 read-only tools, and hands you a ready-to-paste Fix Prompt on one keypress.",
+      "hero.sub": "Zero-token Docker log watchdog. Press [y] to copy a root-cause Fix Prompt.",
       "hero.copy": "copy",
       "hero.ctaPrimary": "Scroll the Story",
       "hero.ctaSecondary": "Watch 30s Walkthrough",
-      "tui.hint": "Interactive cockpit — click incidents, press j/k, /, p, or y to copy real Fix Prompt.",
-      "tui.badge": "Obsidian Minimal · 2-panel live view",
       "tui.watching": "watching",
       "tui.incidents": "INCIDENTS",
       "tui.stream": "STREAM  live",
@@ -31,18 +29,18 @@
       "tui.readOnly": "100% read-only · secret redaction active",
       "story.eyebrow": "scroll narrative",
       "story.title": "Four quiet steps from crash to <em>fix prompt.</em>",
-      "story.lead": "Scroll through how vigil stays completely free during healthy development and wakes up only when something actually breaks.",
       "ch1.title": "Silence costs <em>zero tokens.</em>",
-      "ch1.body": "vigil connects straight to the Docker Engine SDK, groups Compose services automatically, strips ANSI escape clutter, and buffers the latest lines in fixed memory. Until a real error hits, no LLM call is ever made.",
+      "ch1.body": "No LLM call runs until a real error hits your logs.",
       "ch2.title": "Noise collapses into <em>signal.</em>",
-      "ch2.body": "Multi-line Python, Node, Go, and JSON stacktraces are assembled cleanly and fingerprinted via SHA-256. Repeated crashes fold into a single ×N row with a 12×10s sparkline, cooldown window, circuit breaker, and .vigilignore rules.",
+      "ch2.body": "Repeated crashes fold into ×N rows with sparkline storm guards.",
       "ch3.title": "A detective that <em>cannot break code.</em>",
-      "ch3.body": "Instead of guessing from one log line, the bounded 5-step investigator calls 5 strictly read-only tools across your host repo (with WSL2 mount translation), recent git diff, sibling container logs, and live resource stats.",
+      "ch3.body": "5 read-only tools inspect source files, git diff, and sibling logs.",
       "ch4.title": "One key straight into your <em>coding agent.</em>",
-      "ch4.body": "Press [y] to copy a redacted Markdown Fix Prompt containing the exact >>> line marker, root cause, git diff hint, surrounding logs, and verification command—ready for Cursor, Claude Code, Antigravity, Codex, or OpenCode.",
+      "ch4.body": "[y] copies a redacted Markdown Fix Prompt for any coding agent.",
       "demo.eyebrow": "in action",
       "demo.title": "Drag the split. <em>Watch the loop.</em>",
-      "demo.lead": "Compare raw container noise against a structured vigil diagnosis, or play the interactive 30-second walkthrough from crash to Fix Prompt.",
+      "demo.tabFlow": "0:30 Live Flow",
+      "demo.tabCompare": "Before / After",
       "demo.beforeLabel": "BEFORE · RAW DOCKER LOGS",
       "demo.afterLabel": "AFTER · VIGIL ROOT CAUSE & [y] PROMPT",
       "demo.afterDiag": "● DIAGNOSED · 3 READ-ONLY TOOLS · 685 TOKENS",
@@ -55,30 +53,28 @@
       "jump.prompt": "0:22 Prompt",
       "arch.eyebrow": "blueprint",
       "arch.title": "Engineered for <em>daily production work.</em>",
-      "arch.lead": "Six sharp subsystems with zero unnecessary dependencies, built in typed Go with full race-detector test coverage across all 11 packages.",
       "bp1.idx": "01 · NOISE CONTROL",
       "bp1.title": "Storm Protection",
-      "bp1.body": "SHA-256 deduplication, 60s cooldown, 5/min LLM circuit breaker, .vigilignore rules, and live 12×10s sparklines stop crash loops from burning quota.",
+      "bp1.body": "Dedup, 60s cooldown, circuit breaker, .vigilignore.",
       "bp2.idx": "02 · PRIVACY",
       "bp2.title": "Security by Default",
-      "bp2.body": "Scrubs API keys, JWTs, Bearer tokens, URL passwords, and PEM blocks before LLM calls or clipboard copies. Symlink and .env reads are strictly denied.",
+      "bp2.body": "Scrubs secrets; blocks .env, keys, and symlinks.",
       "bp2.showRaw": "show raw sample",
       "bp2.applyScrub": "apply redact.Scrub()",
       "bp3.idx": "03 · TELEMETRY",
       "bp3.title": "CPU / RAM & OOM Guard",
-      "bp3.body": "Streams live container resource metrics alongside logs and raises early-warning incidents before the kernel kills your container at 90% / 95% memory.",
+      "bp3.body": "Live stats with 90% / 95% OOM early alerts.",
       "bp4.idx": "04 · PROVIDERS",
       "bp4.title": "Bring Any LLM",
-      "bp4.body": "Provider-agnostic OpenAI-compatible client. Start free with Gemini AI Studio, run completely offline with Ollama, or plug in OpenAI and OpenRouter.",
+      "bp4.body": "Gemini AI Studio, offline Ollama, OpenAI, OpenRouter.",
       "bp5.idx": "05 · MEMORY",
       "bp5.title": "Session History",
-      "bp5.body": "Every diagnosis is persisted as a redacted Markdown report under .vigil/history/ so you never lose a root cause when you close the terminal.",
+      "bp5.body": "Redacted Markdown reports saved in .vigil/history/.",
       "bp6.idx": "06 · NATIVE",
       "bp6.title": "Cross-Platform Go",
-      "bp6.body": "Compiles to a fast single binary with Windows WinRT Toast alerts, hidden-window UTF-8 clipboard, WSL2 mount translation, and macOS/Linux support.",
+      "bp6.body": "Single Go binary with Toast alerts and WSL2 paths.",
       "keys.eyebrow": "quickstart & controls",
       "keys.title": "Three commands in. <em>Everything on one key.</em>",
-      "keys.lead": "Configure your key once globally and run vigil from any project folder. Press any key below on your real keyboard to inspect its action.",
       "qs1.num": "STEP 01",
       "qs2.num": "STEP 02",
       "qs3.num": "STEP 03",
@@ -95,12 +91,10 @@
       "nav.keys": "tuşlar",
       "hero.title1": "Docker çökmelerini",
       "hero.title2": "kullanıcılarından önce yakala.",
-      "hero.sub": "vigil'i editörünün yanındaki terminalde aç. Canlı Docker Compose loglarını sıfır token maliyetiyle izler, 5 salt-okunur araçla kök nedeni bulur ve tek tuşla yapay zekâya yapıştırılabilir Fix Prompt kopyalar.",
+      "hero.sub": "Sıfır token Docker bekçisi. Kök nedenli Fix Prompt için [y] tuşuna bas.",
       "hero.copy": "kopyala",
       "hero.ctaPrimary": "Hikâyeyi Kaydır",
       "hero.ctaSecondary": "30sn Demoyu İzle",
-      "tui.hint": "İnteraktif kokpit — hatalara tıkla, klavyeden j/k, /, p veya y ile gerçek Fix Prompt kopyala.",
-      "tui.badge": "Obsidian Minimal · 2 panelli canlı görünüm",
       "tui.watching": "izliyor",
       "tui.incidents": "HATALAR",
       "tui.stream": "AKIŞ  canlı",
@@ -118,18 +112,18 @@
       "tui.readOnly": "%100 salt-okunur · gizli anahtar maskeleme aktif",
       "story.eyebrow": "kayıtlı anlatım",
       "story.title": "Çökmeden <em>çözüm prompt'una</em> dört sessiz adım.",
-      "story.lead": "Aşağı kaydırdıkça vigil'in sağlıklı çalışırken nasıl sıfır maliyetle beklediğini ve hata anında nasıl dedektife dönüştüğünü gör.",
       "ch1.title": "Sessizlik <em>sıfır token</em> harcar.",
-      "ch1.body": "vigil doğrudan Docker Engine SDK ile bağlanır, Compose servislerini otomatik gruplar, ANSI renk çöplerini temizler ve sabit bellekte tutar. Gerçek bir hata düşene kadar hiçbir LLM çağrısı yapılmaz.",
+      "ch1.body": "Gerçek bir hata düşene kadar tek bir LLM çağrısı yapılmaz.",
       "ch2.title": "Gürültü tek bir <em>sinyale</em> iner.",
-      "ch2.body": "Çok satırlı Python, Node, Go ve JSON stacktrace'leri toplanır ve SHA-256 ile parmak izi çıkarılır. Tekrarlayan hatalar ×N satırında birleşir; sparkline, cooldown, circuit breaker ve .vigilignore devreye girer.",
+      "ch2.body": "Tekrarlayan çökmeler ×N olur; fırtına koruması kotanı korur.",
       "ch3.title": "Koda dokunamayan <em>salt-okunur dedektif.</em>",
-      "ch3.body": "Tek satıra bakıp tahmin yürütmek yerine 5 adımlı dedektif; proje kaynak kodunu (WSL2 mount çevirisiyle), son git diff'i, kardeş container loglarını ve canlı CPU/RAM durumunu salt-okunur inceler.",
+      "ch3.body": "5 salt-okunur araçla kod, git diff ve kardeş logları inceler.",
       "ch4.title": "Tek tuşla doğrudan <em>kodlama ajanına.</em>",
-      "ch4.body": "[y] tuşuyla >>> satır vurgusu, kök neden, git diff ipucu, bağlam logları ve doğrulama komutunu içeren maskelenmiş Markdown Fix Prompt'u Cursor, Claude Code, Antigravity veya Codex'e yapıştır.",
+      "ch4.body": "[y] ile maskelenmiş Markdown Fix Prompt'u panoya kopyalar.",
       "demo.eyebrow": "canlı aksiyon",
       "demo.title": "Ayracı sürükle. <em>Döngüyü izle.</em>",
-      "demo.lead": "Ham Docker log gürültüsünü yapılandırılmış vigil teşhisiyle karşılaştır veya çökmeden Fix Prompt'a giden 30 saniyelik demoyu oynat.",
+      "demo.tabFlow": "0:30 Canlı Akış",
+      "demo.tabCompare": "Önce / Sonra",
       "demo.beforeLabel": "ÖNCE · HAM DOCKER LOGLARI",
       "demo.afterLabel": "SONRA · VIGIL KÖK NEDEN & [y] PROMPT",
       "demo.afterDiag": "● TEŞHİS EDİLDİ · 3 SALT-OKUNUR ARAÇ · 685 TOKEN",
@@ -142,30 +136,28 @@
       "jump.prompt": "0:22 Prompt",
       "arch.eyebrow": "mimari plan",
       "arch.title": "Günlük <em>üretim ortamı</em> için tasarlandı.",
-      "arch.lead": "Gereksiz bağımlılık içermeyen 6 keskin alt sistem. 11 paketin tamamında yarış-durumu (-race) testleriyle doğrulanmış tipli Go mimarisi.",
       "bp1.idx": "01 · GÜRÜLTÜ KONTROLÜ",
       "bp1.title": "Fırtına Koruması",
-      "bp1.body": "SHA-256 tekilleştirme, 60sn cooldown, dakikada 5 LLM limiti, .vigilignore kuralları ve canlı 12×10sn sparkline ile kota dostu çalışır.",
+      "bp1.body": "Tekilleştirme, 60sn cooldown, limit, .vigilignore.",
       "bp2.idx": "02 · GİZLİLİK",
       "bp2.title": "Varsayılan Güvenlik",
-      "bp2.body": "API key, JWT, Bearer token, URL şifreleri ve PEM bloklarını LLM'den ve panodan önce maskeler. Symlink kaçışı ve .env okumaları engellenir.",
+      "bp2.body": "Gizli anahtarları maskeler; .env ve symlink engeller.",
       "bp2.showRaw": "ham örneği göster",
       "bp2.applyScrub": "redact.Scrub() uygula",
       "bp3.idx": "03 · TELEMETRİ",
       "bp3.title": "CPU / RAM & OOM Koruması",
-      "bp3.body": "Container kaynak metriklerini canlı izler ve bellek %90 / %95 eşiğine ulaştığında çekirdek container'ı kapatmadan erken uyarı üretir.",
+      "bp3.body": "Canlı metrikler ve %90 / %95 OOM erken uyarısı.",
       "bp4.idx": "04 · SAĞLAYICILAR",
       "bp4.title": "İstediğin LLM'i Bağla",
-      "bp4.body": "OpenAI-uyumlu sağlayıcı bağımsız istemci. Gemini AI Studio ile ücretsiz başla, Ollama ile tamamen çevrimdışı çalış veya OpenAI/OpenRouter bağla.",
+      "bp4.body": "Gemini AI Studio, yerel Ollama, OpenAI, OpenRouter.",
       "bp5.idx": "05 · HAFIZA",
       "bp5.title": "Oturum Geçmişi",
-      "bp5.body": "Her teşhis .vigil/history/ altına maskelenmiş Markdown raporu olarak kaydedilir; terminali kapatsan da kök neden kaybolmaz.",
+      "bp5.body": "Maskelenmiş Markdown raporlar .vigil/history/ altında.",
       "bp6.idx": "06 · YEREL İKİLİ",
       "bp6.title": "Çapraz Platform Go",
-      "bp6.body": "Windows WinRT Toast bildirimi, penceresiz UTF-8 pano kopyalama, WSL2 mount çevirisi ve macOS/Linux desteğiyle tek hızlı ikili dosya.",
+      "bp6.body": "Toast bildirimli ve WSL2 uyumlu tek Go ikili dosyası.",
       "keys.eyebrow": "hızlı kurulum & kontrol",
       "keys.title": "Üç komutla kur. <em>Her şey tek tuşta.</em>",
-      "keys.lead": "API anahtarını global dosyaya bir kez yaz ve herhangi bir proje klasöründen vigil çalıştır. Aşağıdaki tuşlara kendi klavyenden basarak işlevlerini dene.",
       "qs1.num": "ADIM 01",
       "qs2.num": "ADIM 02",
       "qs3.num": "ADIM 03",
@@ -618,6 +610,23 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   }, { rootMargin: "-38% 0px -42% 0px", threshold: 0.05 });
   chapters.forEach((ch) => chapterObs.observe(ch));
 
+  // ---------- 02 Tabbed Demo Stage ----------
+  const demoPanelFlow = document.getElementById("demoPanelFlow");
+  const demoPanelCompare = document.getElementById("demoPanelCompare");
+  document.querySelectorAll("[data-demo-tab]").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const target = tab.dataset.demoTab;
+      document.querySelectorAll("[data-demo-tab]").forEach((t) => t.classList.toggle("active", t === tab));
+      demoPanelFlow.classList.toggle("active", target === "flow");
+      demoPanelCompare.classList.toggle("active", target === "compare");
+      if (target === "compare") {
+        stopWalkthrough();
+      } else if (!userPaused && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        startWalkthrough();
+      }
+    });
+  });
+
   // ---------- 02 Before / After slider ----------
   const baRange = document.getElementById("baRange");
   const baAfter = document.getElementById("baAfter");
@@ -796,8 +805,9 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     });
   });
 
-  // ---------- 04 Interactive Keyboard Map ----------
+  // ---------- 04 Interactive Keyboard Map (6 primary + 6 secondary) ----------
   const kbGrid = document.getElementById("kbGrid");
+  const kbSecondary = document.getElementById("kbSecondary");
   const kbKey = document.getElementById("kbKey");
   const kbTitle = document.getElementById("kbTitle");
   const kbDesc = document.getElementById("kbDesc");
@@ -805,13 +815,20 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
   let activeKey = "y";
 
   function renderKeyBoard() {
-    kbGrid.innerHTML = KEYS.map((item) => `
+    const primary = KEYS.slice(0, 6);
+    const secondary = KEYS.slice(6);
+    kbGrid.innerHTML = primary.map((item) => `
       <button type="button" class="keycap ${item.k === activeKey ? "active" : ""}" data-k="${item.k}">
         <span class="k">${item.k}</span>
         <span class="lbl">${item.lbl}</span>
       </button>
     `).join("");
-    kbGrid.querySelectorAll(".keycap").forEach((btn) => {
+    kbSecondary.innerHTML = secondary.map((item) => `
+      <button type="button" class="${item.k === activeKey ? "active" : ""}" data-k="${item.k}">
+        <strong>${item.k}</strong><span>${item.lbl}</span>
+      </button>
+    `).join("");
+    document.querySelectorAll("#kbGrid .keycap, #kbSecondary button").forEach((btn) => {
       const k = btn.dataset.k;
       btn.addEventListener("click", () => renderKeyDetail(k));
       btn.addEventListener("mouseenter", () => renderKeyDetail(k));
@@ -826,7 +843,7 @@ checkoutHandler() passes req.body.cart straight to calculateTotal() after a rece
     kbTitle.textContent = copy[0];
     kbDesc.textContent = copy[1];
     kbEx.textContent = copy[2];
-    kbGrid.querySelectorAll(".keycap").forEach((btn) => {
+    document.querySelectorAll("#kbGrid .keycap, #kbSecondary button").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.k === activeKey);
     });
   }
