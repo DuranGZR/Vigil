@@ -25,7 +25,9 @@
 
 <br />
 
-<img src="docs/assets/cockpit.png" alt="vigil v1.0 Obsidian Minimal TUI Cockpit" width="960" />
+<img src="docs/assets/demo.gif" alt="vigil live Docker log watchdog &amp; read-only AI detective demo" width="960" />
+<br />
+<sub>Live TUI capture: <b>0 tokens idle</b> → <code>TypeError ×4</code> dedup → read-only root cause → <code>[p]</code> preview → <code>[y]</code> copy AI Fix Prompt.</sub>
 
 </div>
 
