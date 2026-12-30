@@ -533,6 +533,11 @@ func (m *AppModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		inc := m.incidents[idx]
 		if msg.err != nil {
+			if inc.Diagnosis != nil {
+				inc.State = IncidentDiagnosed
+				inc.AnalysisErr = ""
+				return m, m.setFlash("re-analyze failed (kept diagnosis)", true)
+			}
 			inc.State = IncidentFailed
 			inc.AnalysisErr = msg.err.Error()
 			return m, nil
@@ -1652,7 +1657,7 @@ func (m *AppModel) attachTarget(t docker.Target) tea.Cmd {
 	})
 	m.investigator = agent.NewInvestigator(m.provider, reg, agent.Config{
 		Model:          m.cfg.Model,
-		MaxSteps:       5,
+		MaxSteps:       4,
 		SourcePolicy:   pol,
 		ContainerMount: mounts,
 	})
@@ -1720,6 +1725,18 @@ func (m *AppModel) recordErrorEvent(ev detect.ErrorEvent, cmds *[]tea.Cmd) {
 	now := ev.Timestamp
 	if now.IsZero() {
 		now = time.Now()
+	}
+	if idx, exists := m.sigIndex[ev.Signature]; exists {
+		inc := m.incidents[idx]
+		if inc.State == IncidentDiagnosed || inc.State == IncidentAnalyzing {
+			inc.Count++
+			inc.Event.Timestamp = ev.Timestamp
+			if inc.Activity == nil {
+				inc.Activity = detect.NewActivityTracker()
+			}
+			inc.Activity.Record(now)
+			return
+		}
 	}
 	dec := m.gate.Evaluate(ev.Signature)
 	idx, exists := m.sigIndex[ev.Signature]

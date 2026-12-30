@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -903,5 +904,89 @@ func TestV110ErgonomicsHelpServiceLogsDividerAndDoubleClick(t *testing.T) {
 	_, nextTick := m.Update(spinnerTickMsg(time.Now()))
 	if m.spinnerIdx == before || nextTick == nil {
 		t.Fatal("expected spinnerIdx to advance and schedule next tick while analyzing")
+	}
+}
+
+type countingFakeProvider struct {
+	calls int
+}
+
+func (p *countingFakeProvider) Complete(_ context.Context, _ llm.Request) (llm.Response, error) {
+	p.calls++
+	return llm.Response{
+		Message: llm.Message{Role: "assistant", Content: `{"summary":"s","root_cause":"rc","suggested_fix":"fix"}`},
+		Usage:   llm.Usage{TotalTokens: 100},
+	}, nil
+}
+
+func TestDiagnosedIncidentSkipsAutoReanalysisAndPreservesOnFailure(t *testing.T) {
+	fakeDocker := &docker.FakeReader{
+		Targets: []docker.Target{{
+			Kind:       docker.TargetKindContainer,
+			Name:       "api",
+			Containers: []docker.ContainerInfo{{ID: "c1", Name: "api"}},
+		}},
+	}
+	prov := &countingFakeProvider{}
+	m := NewAppModel(context.Background(), Options{
+		Config:   config.Default(),
+		Docker:   fakeDocker,
+		Provider: prov,
+		Notifier: notify.NewDispatcher(false, false, nil),
+	})
+	m.width = 120
+	m.height = 34
+	_ = m.attachTarget(fakeDocker.Targets[0])
+
+	ev := detect.ErrorEvent{
+		ID:          "e1",
+		Signature:   "sig-dedup-001",
+		ContainerID: "c1",
+		Service:     "api",
+		Severity:    detect.SeverityError,
+		Headline:    "otel connection refused",
+		Timestamp:   time.Now(),
+	}
+	var cmds []tea.Cmd
+	m.recordErrorEvent(ev, &cmds)
+	if len(cmds) == 0 {
+		t.Fatal("expected initial LLM dispatch command")
+	}
+
+	// Mark diagnosis complete.
+	_, _ = m.Update(diagnosisMsg{
+		sessionID: m.sessionID,
+		signature: ev.Signature,
+		diag:      agent.Diagnosis{Summary: "missing collector", RootCause: "no otlp on 4318", Usage: llm.Usage{TotalTokens: 420}},
+	})
+	if m.incidents[0].State != IncidentDiagnosed {
+		t.Fatalf("expected IncidentDiagnosed, got %v", m.incidents[0].State)
+	}
+
+	// Even if cooldown gate is cleared, repeated occurrences must NOT auto-re-analyze.
+	m.gate.Reset(ev.Signature)
+	cmds = nil
+	for i := 0; i < 5; i++ {
+		m.recordErrorEvent(ev, &cmds)
+	}
+	if len(cmds) != 0 {
+		t.Fatalf("expected 0 extra LLM dispatch commands for already-diagnosed incident, got %d", len(cmds))
+	}
+	if m.incidents[0].Count != 6 {
+		t.Fatalf("expected Count=6 after 5 repeats, got %d", m.incidents[0].Count)
+	}
+
+	// Manual [a] failure (e.g. HTTP 429) must preserve the previous valid diagnosis.
+	_ = m.reanalyzeSelectedCmd()
+	_, _ = m.Update(diagnosisMsg{
+		sessionID: m.sessionID,
+		signature: ev.Signature,
+		err:       errors.New("HTTP 429 quota exceeded"),
+	})
+	if m.incidents[0].State != IncidentDiagnosed || m.incidents[0].Diagnosis == nil {
+		t.Fatalf("expected previous diagnosis preserved after failed re-analyze, state=%v diag=%v", m.incidents[0].State, m.incidents[0].Diagnosis)
+	}
+	if !m.flashIsErr || !strings.Contains(m.flashMsg, "kept diagnosis") {
+		t.Fatalf("expected error flash mentioning kept diagnosis, got %q (isErr=%v)", m.flashMsg, m.flashIsErr)
 	}
 }

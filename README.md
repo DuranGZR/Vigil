@@ -6,7 +6,7 @@
 
 <p>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-09090b?style=flat-square&amp;labelColor=18181b" /></a>
-  <img alt="Version: v1.1.0" src="https://img.shields.io/badge/version-v1.1.0-10b981?style=flat-square&amp;labelColor=18181b" />
+  <img alt="Version: v1.1.1" src="https://img.shields.io/badge/version-v1.1.1-10b981?style=flat-square&amp;labelColor=18181b" />
   <a href="https://github.com/DuranGZR/Vigil/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/DuranGZR/Vigil/ci.yml?branch=main&amp;style=flat-square&amp;label=ci&amp;labelColor=18181b" /></a>
   <img alt="Go: 1.26+" src="https://img.shields.io/badge/go-1.26+-a1a1aa?style=flat-square&amp;labelColor=18181b" />
   <img alt="Mode: Read-Only" src="https://img.shields.io/badge/tools-read--only-e11d48?style=flat-square&amp;labelColor=18181b" />
@@ -197,7 +197,7 @@ vigil init
 
 `vigil` reads environment variables in order without overwriting existing values: **process env** → **`.env`** → **`%APPDATA%\vigil\.env`** (Windows) or **`~/.vigil/.env`**.
 
-**Gemini AI Studio (default):** Get a free key at [Google AI Studio (`aistudio.google.com/apikey`)](https://aistudio.google.com/apikey) — or skip keys altogether with local Ollama.
+**Gemini AI Studio (default):** Get a free key at [Google AI Studio (`aistudio.google.com/apikey`)](https://aistudio.google.com/apikey) — or skip keys altogether with local Ollama. For daily always-on watching, **`gemini-flash-lite-latest`** is recommended (fast, compact token usage, generous free-tier quota); pass `--model gemini-3-flash-preview` when you want heavier reasoning.
 
 ```env
 GEMINI_API_KEY=AIza...

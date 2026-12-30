@@ -10,7 +10,7 @@ import (
 	"github.com/DuranGZR/Vigil/internal/redact"
 )
 
-const maxToolOutputBytes = 12 * 1024 // 12 KiB hard cap per tool output
+const maxToolOutputBytes = 4 * 1024 // 4 KiB hard cap per tool output
 
 // ToolDef describes a read-only tool exposed to the LLM investigator.
 type ToolDef struct {
@@ -73,7 +73,7 @@ func (r *Registry) Execute(ctx context.Context, name string, args json.RawMessag
 
 	scrubbed := redact.Scrub(out)
 	if len(scrubbed) > maxToolOutputBytes {
-		scrubbed = scrubbed[:maxToolOutputBytes] + "\n... [output truncated at 12 KiB]"
+		scrubbed = scrubbed[:maxToolOutputBytes] + "\n... [output truncated at 4 KiB]"
 	}
 	return scrubbed, nil
 }

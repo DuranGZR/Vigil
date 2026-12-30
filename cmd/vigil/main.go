@@ -21,7 +21,7 @@ import (
 	"github.com/DuranGZR/Vigil/internal/tui"
 )
 
-const version = "v1.1.0"
+const version = "v1.1.1"
 
 type cliFlags struct {
 	sourceRoot string

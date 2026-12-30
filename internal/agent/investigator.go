@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	defaultMaxSteps         = 5
+	defaultMaxSteps         = 4
 	defaultFollowUpMaxSteps = 3
 	snippetRadiusLines      = 6
 	maxGitDiffHintLines     = 20
