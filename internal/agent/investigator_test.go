@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"vigil/internal/detect"
-	"vigil/internal/docker"
-	"vigil/internal/llm"
-	"vigil/internal/redact"
-	"vigil/internal/tools"
+	"github.com/DuranGZR/Vigil/internal/detect"
+	"github.com/DuranGZR/Vigil/internal/docker"
+	"github.com/DuranGZR/Vigil/internal/llm"
+	"github.com/DuranGZR/Vigil/internal/redact"
+	"github.com/DuranGZR/Vigil/internal/tools"
 )
 
 func TestInvestigateMultiStepToolLoopAndPromptBundle(t *testing.T) {

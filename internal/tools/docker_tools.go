@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"vigil/internal/docker"
+	"github.com/DuranGZR/Vigil/internal/docker"
 )
 
 const (

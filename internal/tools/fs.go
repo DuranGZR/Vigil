@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"vigil/internal/docker"
-	"vigil/internal/redact"
+	"github.com/DuranGZR/Vigil/internal/docker"
+	"github.com/DuranGZR/Vigil/internal/redact"
 )
 
 const (

@@ -6,7 +6,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"vigil/internal/docker"
+	"github.com/DuranGZR/Vigil/internal/docker"
 )
 
 func renderPickerView(m *AppModel) string {

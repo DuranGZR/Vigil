@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"vigil/internal/agent"
-	"vigil/internal/detect"
+	"github.com/DuranGZR/Vigil/internal/agent"
+	"github.com/DuranGZR/Vigil/internal/detect"
 )
 
 func TestStoreSaveRedactsAndListsNewestFirst(t *testing.T) {

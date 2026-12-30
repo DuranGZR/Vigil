@@ -8,8 +8,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"vigil/internal/agent"
-	"vigil/internal/detect"
+	"github.com/DuranGZR/Vigil/internal/agent"
+	"github.com/DuranGZR/Vigil/internal/detect"
 )
 
 func renderCockpitView(m *AppModel) string {

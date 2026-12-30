@@ -10,15 +10,15 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"vigil/internal/agent"
-	"vigil/internal/config"
-	"vigil/internal/detect"
-	"vigil/internal/docker"
-	"vigil/internal/history"
-	"vigil/internal/llm"
-	"vigil/internal/notify"
-	"vigil/internal/redact"
-	"vigil/internal/tools"
+	"github.com/DuranGZR/Vigil/internal/agent"
+	"github.com/DuranGZR/Vigil/internal/config"
+	"github.com/DuranGZR/Vigil/internal/detect"
+	"github.com/DuranGZR/Vigil/internal/docker"
+	"github.com/DuranGZR/Vigil/internal/history"
+	"github.com/DuranGZR/Vigil/internal/llm"
+	"github.com/DuranGZR/Vigil/internal/notify"
+	"github.com/DuranGZR/Vigil/internal/redact"
+	"github.com/DuranGZR/Vigil/internal/tools"
 )
 
 type screenMode int

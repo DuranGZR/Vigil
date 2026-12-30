@@ -13,15 +13,15 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
 
-	"vigil/internal/config"
-	"vigil/internal/docker"
-	"vigil/internal/history"
-	"vigil/internal/llm"
-	"vigil/internal/notify"
-	"vigil/internal/tui"
+	"github.com/DuranGZR/Vigil/internal/config"
+	"github.com/DuranGZR/Vigil/internal/docker"
+	"github.com/DuranGZR/Vigil/internal/history"
+	"github.com/DuranGZR/Vigil/internal/llm"
+	"github.com/DuranGZR/Vigil/internal/notify"
+	"github.com/DuranGZR/Vigil/internal/tui"
 )
 
-const version = "v0.2.0"
+const version = "v1.0.0"
 
 type cliFlags struct {
 	sourceRoot string

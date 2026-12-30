@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"vigil/internal/config"
-	"vigil/internal/redact"
+	"github.com/DuranGZR/Vigil/internal/config"
+	"github.com/DuranGZR/Vigil/internal/redact"
 )
 
 const (

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"vigil/internal/docker"
+	"github.com/DuranGZR/Vigil/internal/docker"
 )
 
 func TestDetectiveRegistryReadAndSecurity(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"vigil/internal/config"
+	"github.com/DuranGZR/Vigil/internal/config"
 )
 
 func TestOpenAICompatClientToolCallAndAuth(t *testing.T) {

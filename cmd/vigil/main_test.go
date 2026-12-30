@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"vigil/internal/agent"
-	"vigil/internal/detect"
-	"vigil/internal/history"
+	"github.com/DuranGZR/Vigil/internal/agent"
+	"github.com/DuranGZR/Vigil/internal/detect"
+	"github.com/DuranGZR/Vigil/internal/history"
 )
 
 func TestHistorySubcommandAcceptsPersistentSrcFlag(t *testing.T) {

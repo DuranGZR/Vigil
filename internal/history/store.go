@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"vigil/internal/agent"
-	"vigil/internal/detect"
-	"vigil/internal/redact"
+	"github.com/DuranGZR/Vigil/internal/agent"
+	"github.com/DuranGZR/Vigil/internal/detect"
+	"github.com/DuranGZR/Vigil/internal/redact"
 )
 
 var safeNameRe = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)

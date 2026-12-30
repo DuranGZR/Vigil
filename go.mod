@@ -1,6 +1,6 @@
-module vigil
+module github.com/DuranGZR/Vigil
 
-go 1.27.5
+go 1.26.0
 
 require (
 	github.com/charmbracelet/bubbles v1.0.1

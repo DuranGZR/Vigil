@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"sort"
 
-	"vigil/internal/docker"
-	"vigil/internal/redact"
+	"github.com/DuranGZR/Vigil/internal/docker"
+	"github.com/DuranGZR/Vigil/internal/redact"
 )
 
 const maxToolOutputBytes = 12 * 1024 // 12 KiB hard cap per tool output

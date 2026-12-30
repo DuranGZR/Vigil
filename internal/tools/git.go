@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"vigil/internal/redact"
+	"github.com/DuranGZR/Vigil/internal/redact"
 )
 
 const gitTimeout = 5 * time.Second
