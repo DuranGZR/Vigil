@@ -166,5 +166,31 @@ func TestLiveCompose(t *testing.T) {
 			t.Fatal("healthy service duplicated")
 		}
 	}
-	t.Log("three services, live errors, stats, history and worker rebuild passed")
+	oldIDs := map[string]bool{}
+	for _, c := range m.activeTarget.Containers {
+		if c.ComposeService != "db" {
+			oldIDs[c.ID] = true
+		}
+	}
+	compose(ctx, "up", "-d", "--pull", "never", "--force-recreate", "-t", "0", "api", "worker")
+	await(func() bool {
+		if len(m.activeTarget.Containers) != 3 {
+			return false
+		}
+		for _, c := range m.activeTarget.Containers {
+			if oldIDs[c.ID] {
+				return false
+			}
+		}
+		var api, worker bool
+		for _, inc := range m.incidents {
+			if oldIDs[inc.Event.ContainerID] || inc.replaced {
+				continue
+			}
+			api = api || strings.Contains(inc.Event.Headline, "api-synthetic")
+			worker = worker || strings.Contains(inc.Event.Headline, "worker-synthetic")
+		}
+		return api && worker
+	})
+	t.Log("three services, live errors, stats, history and concurrent rebuilds passed")
 }

@@ -1028,10 +1028,10 @@ func TestV120AutoReconnectInitialTailMultiLineFollowUpAndVerify(t *testing.T) {
 	m.recordErrorEvent(ev, &cmds)
 	m.incidents[0].State = IncidentDiagnosed
 	m.incidents[0].Diagnosis = &agent.Diagnosis{
-		Summary:      "boom summary",
-		RootCause:    "missing guard",
-		SuggestedFix: "add guard",
-		Verification: "npm test -- orders.spec.ts",
+		Summary:             "boom summary",
+		RootCause:           "missing guard",
+		SuggestedFix:        "add guard",
+		VerificationCommand: "npm test -- orders.spec.ts",
 	}
 	m.incidents[0].FollowUps = []llm.Message{
 		{Role: "user", Content: "Could this affect guest checkout?"},
@@ -1040,7 +1040,7 @@ func TestV120AutoReconnectInitialTailMultiLineFollowUpAndVerify(t *testing.T) {
 	m.totalTokens = 512
 
 	view := m.View()
-	if !strings.Contains(view, "VERIFY") || !strings.Contains(view, "$ npm test -- orders.spec.ts") {
+	if !strings.Contains(view, "VERIFY") || !strings.Contains(view, "Suggested command · npm test -- orders.spec.ts") {
 		t.Fatalf("expected VERIFY command in View(), got:\n%s", view)
 	}
 	if !strings.Contains(view, "Second detail line confirming") {

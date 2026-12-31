@@ -248,16 +248,24 @@ func renderCockpitHeader(m *AppModel, width int) string {
 	if res := formatResourceSummary(m); res != "" {
 		parts = append(parts, res)
 	}
-	usage := strconv.Itoa(m.totalTokens)
+	tokens := m.totalTokens
+	active := 0
+	for _, inc := range m.incidents {
+		tokens += inc.liveTokens()
+		if !inc.replaced && !inc.recovered {
+			active++
+		}
+	}
+	usage := strconv.Itoa(tokens)
 	if m.usageUnknown {
 		usage += "+"
-		if m.totalTokens == 0 {
+		if tokens == 0 {
 			usage = "?"
 		}
 	}
 	parts = append(parts,
 		styleMuted.Render(strconv.Itoa(m.linesSeen)+" lines"),
-		styleText.Render(strconv.Itoa(len(m.incidents)))+styleMuted.Render(" errs"),
+		styleText.Render(strconv.Itoa(active))+styleMuted.Render(" errs"),
 		styleMuted.Render(usage+" tok"),
 	)
 	sep := styleDim.Render(" · ")
@@ -407,7 +415,7 @@ func renderIncidentItem(inc *Incident, innerW int, selected bool, noAPIKey bool,
 	sevLabel := styleMuted.Render(strings.ToLower(string(inc.Event.Severity)))
 	svc := styleText.Bold(selected).Render(sanitizeSingleLine(inc.Event.Service))
 	count := styleSecondary.Render(fmt.Sprintf("×%d", inc.Count))
-	ts := styleDim.Render(inc.Event.Timestamp.Format("15:04"))
+	ts := styleDim.Render(inc.Event.Timestamp.Local().Format("15:04"))
 
 	var state string
 	switch inc.State {
@@ -421,6 +429,13 @@ func renderIncidentItem(inc *Incident, innerW int, selected bool, noAPIKey bool,
 		}
 	case IncidentSuppressed:
 		state = styleDim.Render(" · paused")
+	case IncidentCanceled:
+		state = styleDim.Render(" · canceled")
+	}
+	if inc.replaced {
+		state = styleDim.Render(" · replaced")
+	} else if inc.recovered {
+		state = styleDim.Render(" · restarted")
 	}
 
 	spark := ""
@@ -694,8 +709,13 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 		return renderWrappedBlock(raw, innerW, 120, styleSecondary)
 	}
 
+	if inc.replaced {
+		b.WriteString(styleAmberText.Render("Replaced container · historical incident") + "\n")
+	} else if inc.recovered {
+		b.WriteString(styleDim.Render("Container restarted · previous exit") + "\n")
+	}
 	if !inc.firstSeen.IsZero() {
-		b.WriteString(styleDim.Render(fmt.Sprintf("First %s · last %s · ×%d", inc.firstSeen.Format("15:04:05"), inc.Event.Timestamp.Format("15:04:05"), inc.Count)) + "\n")
+		b.WriteString(styleDim.Render(fmt.Sprintf("First %s · last %s · ×%d · local", inc.firstSeen.Local().Format("15:04:05"), inc.Event.Timestamp.Local().Format("15:04:05"), inc.Count)) + "\n")
 	}
 	if inc.peakMem > 0 {
 		b.WriteString(styleText.Render(inc.Event.Headline) + "\n")
@@ -704,16 +724,22 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 	case IncidentAnalyzing:
 		frame := spinnerFrames[m.spinnerIdx%len(spinnerFrames)]
 		elapsed := ""
-		if !m.analyzingSince.IsZero() {
-			elapsed = fmt.Sprintf(" (%.1fs)", time.Since(m.analyzingSince).Seconds())
+		if !inc.started.IsZero() {
+			elapsed = fmt.Sprintf(" (%.1fs)", time.Since(inc.started).Seconds())
 		}
 		b.WriteString("\n")
 		b.WriteString(styleAmberText.Render(frame+" ") + styleText.Render("investigating · x to cancel "+elapsed))
 		b.WriteString("\n")
-		b.WriteString(styleDim.Render("read_file · search_code · git_diff · docker_logs"))
+		b.WriteString(styleDim.Render(inc.tokenProgress()))
 		b.WriteString("\n\n")
 		b.WriteString(styleLabel.Render("RAW ERROR"))
 		b.WriteString("\n")
+		b.WriteString(rawRender(inc.Event.RawBlock))
+		return renderDiagBody(b.String(), "")
+	case IncidentCanceled:
+		if !inc.replaced {
+			b.WriteString(styleAmberText.Render("Analysis canceled · a to retry") + "\n")
+		}
 		b.WriteString(rawRender(inc.Event.RawBlock))
 		return renderDiagBody(b.String(), "")
 	case IncidentFailed:
@@ -722,7 +748,9 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 		b.WriteString("\n")
 		b.WriteString(renderWrappedBlock(inc.AnalysisErr, innerW, 4, styleCrimsonSoft))
 		b.WriteString("\n")
-		b.WriteString(styleDim.Render("press a to retry · or switch model with --model"))
+		if !inc.replaced && m.provider != nil {
+			b.WriteString(styleDim.Render("press a to retry · or switch model with --model"))
+		}
 		b.WriteString("\n\n")
 		b.WriteString(styleLabel.Render("RAW ERROR"))
 		b.WriteString("\n")
@@ -757,14 +785,25 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 		b.WriteString(styleAmberText.Render(d.Quality) + "\n")
 	}
 	if !d.GeneratedAt.IsZero() {
-		b.WriteString(styleDim.Render("Analysis "+d.GeneratedAt.Format("15:04:05")) + "\n")
+		label := "Analysis " + d.GeneratedAt.Local().Format("15:04:05")
+		if d.Duration > 0 {
+			label += fmt.Sprintf(" · %.1fs", d.Duration.Seconds())
+		}
+		b.WriteString(styleDim.Render(label) + "\n")
 	}
+	usage := strconv.Itoa(d.Usage.TotalTokens)
+	if d.Usage.TotalTokens == 0 {
+		usage = "?"
+	} else if d.Usage.Incomplete {
+		usage += "+"
+	}
+	line := usage + " tok"
 	if len(d.ToolsCalled) > 0 {
-		b.WriteString(styleDim.Render(strings.Join(d.ToolsCalled, " · ") + fmt.Sprintf("  —  %d tok", d.Usage.TotalTokens)))
-		b.WriteString("\n")
+		line = d.ToolSummary() + " — " + line
 	}
+	b.WriteString(styleDim.Render(line) + "\n")
 
-	hasFollowUp := m.followUpOpen || len(inc.FollowUps) > 0 || inc.question
+	hasFollowUp := m.followUpOpen || len(inc.FollowUps) > 0 || inc.question || inc.followError != ""
 	promptMaxLines := 4
 	if innerH <= 22 || hasFollowUp {
 		promptMaxLines = 3
@@ -776,7 +815,11 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 	bottomBlock := promptBlock
 	if hasFollowUp {
 		followBlock := renderFollowUpSection(m, inc, innerW)
-		bottomBlock = styleHairline.Render(strings.Repeat("─", innerW)) + "\n" + followBlock + "\n" + promptBlock
+		if !m.followUpOpen && !inc.question && lipgloss.Height(followBlock) > min(8, innerH-lipgloss.Height(promptBlock)-6) {
+			b.WriteString("\n" + followBlock + "\n")
+		} else {
+			bottomBlock = styleHairline.Render(strings.Repeat("─", innerW)) + "\n" + followBlock + "\n" + promptBlock
+		}
 	}
 	bottomH := lipgloss.Height(bottomBlock)
 	upperBudget := innerH - bottomH - 1
@@ -824,12 +867,14 @@ func renderDiagnosisPanel(m *AppModel, outerW, outerH int) string {
 		b.WriteString("\n")
 	}
 
-	if strings.TrimSpace(d.Verification) != "" {
-		b.WriteString("\n")
-		b.WriteString(styleLabel.Render("VERIFY"))
-		b.WriteString("\n")
-		b.WriteString(renderWrappedBlock("$ "+strings.TrimSpace(d.Verification), innerW, 2, styleEmeraldText))
-		b.WriteString("\n")
+	if d.Verification != "" || d.VerificationCommand != "" {
+		b.WriteString("\n" + styleLabel.Render("VERIFY") + "\n")
+		if d.Verification != "" {
+			b.WriteString(renderWrappedBlock(d.Verification, innerW, 4, styleSecondary) + "\n")
+		}
+		if d.VerificationCommand != "" {
+			b.WriteString(renderWrappedBlock("Suggested command · "+d.VerificationCommand, innerW, 3, styleEmeraldText) + "\n")
+		}
 	}
 
 	return renderDiagBody(b.String(), bottomBlock)
@@ -840,13 +885,20 @@ func renderCodeSnippet(snippet string, targetLine int, innerW int, maxLines int)
 	if len(rawLines) > 0 && strings.HasPrefix(rawLines[0], "File:") {
 		rawLines = rawLines[1:]
 	}
-	if len(rawLines) > maxLines {
-		rawLines = rawLines[:maxLines]
-	}
-
 	targetPrefix := ""
 	if targetLine > 0 {
 		targetPrefix = fmt.Sprintf("%4d |", targetLine)
+	}
+
+	if len(rawLines) > maxLines {
+		start := 0
+		for i, line := range rawLines {
+			if targetPrefix != "" && strings.HasPrefix(line, targetPrefix) {
+				start = max(0, min(i-maxLines/2, len(rawLines)-maxLines))
+				break
+			}
+		}
+		rawLines = rawLines[start : start+maxLines]
 	}
 
 	out := make([]string, 0, len(rawLines))
@@ -934,7 +986,7 @@ func renderHelpPanel(m *AppModel, outerW, innerW, innerH int, borderColor lipglo
 			rows: [][2]string{
 				{"y / Y", "copy full / compact AI Fix Prompt"},
 				{"p", "open scrollable prompt preview"},
-				{"?", "ask inline follow-up question"},
+				{"?", "ask a follow-up or retry a failed question"},
 				{"o", "open affected file:line in editor"},
 				{"a", "force re-analyze (bypass cooldown)"},
 				{"l", "copy last 50 visible stream logs (redacted)"},
@@ -944,7 +996,7 @@ func renderHelpPanel(m *AppModel, outerW, innerW, innerH int, borderColor lipglo
 			title: "TRIAGE & FILTERING",
 			rows: [][2]string{
 				{"d / U / D", "remove / undo / clear all incidents"}, {"x", "cancel selected AI job"},
-				{"i / u", "ignore to .vigilignore / manage muted rules"},
+				{"i / ı", "mute incident (session only in read-only mode)"}, {"u", "manage muted rules"},
 				{"s", "cycle service filter (all → svc)"},
 				{"/", "live text filter (Esc clears)"},
 				{"h", "scan 5m, up to 200 lines/service · may use AI"},
@@ -1198,8 +1250,11 @@ func renderFollowUpSection(m *AppModel, inc *Incident, innerW int) string {
 	var b strings.Builder
 	b.WriteString(styleLabel.Render("FOLLOW-UP"))
 	b.WriteString("\n")
-	if len(inc.FollowUps) > 0 {
+	if len(inc.FollowUps) > 0 && inc.followError == "" {
 		lastStart := len(inc.FollowUps) - 2
+		if inc.question {
+			lastStart++
+		}
 		if lastStart < 0 {
 			lastStart = 0
 		}
@@ -1215,9 +1270,8 @@ func renderFollowUpSection(m *AppModel, inc *Incident, innerW int) string {
 				bodyW = 16
 			}
 			wrapped := wrapPreserveNewlines(strings.TrimSpace(msg.Content), bodyW)
-			if len(wrapped) > 5 {
-				wrapped = wrapped[:5]
-				wrapped[4] = truncateDisplay(wrapped[4], bodyW-1) + "…"
+			if (m.followUpOpen || inc.question) && len(wrapped) > 2 {
+				wrapped = append(wrapped[:1], "…")
 			}
 			for li, wl := range wrapped {
 				if li == 0 {
@@ -1230,8 +1284,11 @@ func renderFollowUpSection(m *AppModel, inc *Incident, innerW int) string {
 		}
 	}
 	if inc.question {
-		b.WriteString(styleAmberText.Render("● thinking..."))
+		b.WriteString(styleAmberText.Render("● thinking · " + inc.tokenProgress()))
 		b.WriteString("\n")
+	}
+	if inc.followError != "" && !m.followUpOpen && !inc.replaced {
+		b.WriteString(renderWrappedBlock("? to retry · "+inc.followError, innerW, 2, styleAmberText) + "\n")
 	}
 	if m.followUpOpen {
 		b.WriteString(m.followUpInput.View())
@@ -1454,4 +1511,11 @@ func shortPath(p string) string {
 		return norm
 	}
 	return "…/" + strings.Join(parts[len(parts)-3:], "/")
+}
+
+func (inc *Incident) tokenProgress() string {
+	if n := inc.liveTokens(); n > 0 {
+		return fmt.Sprintf("%d tok so far", n)
+	}
+	return "waiting for token usage"
 }

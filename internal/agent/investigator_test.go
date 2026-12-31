@@ -317,3 +317,40 @@ func TestIncompleteDiagnosisAndUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestFollowUpFinalRoundUsesEvidenceAndCountsUsage(t *testing.T) {
+	reg := tools.NewRegistry()
+	reads := 0
+	reg.Register(tools.ToolDef{Name: "read_file"}, func(context.Context, json.RawMessage) (string, error) { reads++; return "source details", nil })
+	step := func(id, args string) llm.ScriptedStep {
+		return llm.ScriptedStep{Response: llm.Response{Usage: llm.Usage{TotalTokens: 7}, Message: llm.Message{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: id, Name: "read_file", Arguments: json.RawMessage(args)}}}}}
+	}
+	provider := &llm.FakeProvider{Steps: []llm.ScriptedStep{
+		step("1", `{"path":"a","start_line":1}`), step("2", `{ "start_line": 1, "path": "a" }`),
+		{Response: llm.Response{Usage: llm.Usage{TotalTokens: 3}, Message: llm.Message{Content: "129 and 139"}}},
+	}}
+	var progress []int
+	inv := NewInvestigator(provider, reg, Config{OnUsage: func(u llm.Usage) { progress = append(progress, u.TotalTokens) }})
+	ans, u, err := inv.FollowUp(t.Context(), detect.ErrorEvent{}, Diagnosis{Evidence: []string{"cart subtotal"}, CodeSnippet: "source context"}, nil, "totals?")
+	if err != nil || ans != "129 and 139" || reads != 1 || u.TotalTokens != 17 || len(progress) != 3 || progress[1] != 14 {
+		t.Fatalf("%v %q reads=%d usage=%v progress=%v", err, ans, reads, u, progress)
+	}
+	final := provider.Requests[2]
+	if len(final.Tools) != 0 || !strings.Contains(final.Messages[1].Content, "cart subtotal") || !strings.Contains(final.Messages[1].Content, "source context") {
+		t.Fatal("missing evidence or tool-free answer")
+	}
+	if final.Messages[6].ToolCallID != "2" || strings.Contains(final.Messages[6].Content, "source details") {
+		t.Fatal("duplicate payload or missing tool reply")
+	}
+}
+
+func TestFollowUpOneToolRoundThenAnswer(t *testing.T) {
+	p := &llm.FakeProvider{Steps: []llm.ScriptedStep{
+		{Response: llm.Response{Message: llm.Message{ToolCalls: []llm.ToolCall{{Name: "missing", ID: "1"}}}}},
+		{Response: llm.Response{Message: llm.Message{Content: "need more evidence"}}},
+	}}
+	ans, _, err := NewInvestigator(p, nil, Config{FollowUpSteps: 1}).FollowUp(t.Context(), detect.ErrorEvent{}, Diagnosis{}, nil, "why?")
+	if err != nil || ans != "need more evidence" || len(p.Requests[1].Tools) != 0 {
+		t.Fatalf("no synthesis %s %v", ans, err)
+	}
+}

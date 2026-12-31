@@ -101,7 +101,7 @@
       "qs2.num": "STEP 02",
       "qs3.num": "STEP 03",
       "qs1.title": "Install Vigil",
-      "qs1.note": "Requires Go 1.26+ or the <a href=\"https://github.com/DuranGZR/Vigil/releases/tag/v1.3.0\">Windows x64 download</a>.",
+      "qs1.note": "Requires Go 1.26+ or the <a href=\"https://github.com/DuranGZR/Vigil/releases/tag/v1.3.1\">Windows x64 download</a>.",
       "qs2.title": "Choose a model",
       "qs2.note": "Use your provider key or local Ollama. Skip setup for log monitoring without AI.",
       "qs3.title": "Watch a project",
@@ -117,7 +117,7 @@
       "privacy.link": "Read the security policy ↗",
       "links.shop": "Try the Docker example ↗",
       "links.help": "Troubleshooting ↗",
-      "links.release": "Release notes · v1.3.0 ↗",
+      "links.release": "Release notes · v1.3.1 ↗",
       "foot.top": "Back to top ↑"
     },
     tr: {
@@ -221,7 +221,7 @@
       "qs2.num": "ADIM 02",
       "qs3.num": "ADIM 03",
       "qs1.title": "Vigil’i kur",
-      "qs1.note": "Go 1.26+ kullan veya <a href=\"https://github.com/DuranGZR/Vigil/releases/tag/v1.3.0\">Windows x64 paketini indir</a>.",
+      "qs1.note": "Go 1.26+ kullan veya <a href=\"https://github.com/DuranGZR/Vigil/releases/tag/v1.3.1\">Windows x64 paketini indir</a>.",
       "qs2.title": "Modelini seç",
       "qs2.note": "Sağlayıcı anahtarını veya yerel Ollama’yı kullan. Yalnızca log izlemek için bu adımı atlayabilirsin.",
       "qs3.title": "Projeyi izle",
@@ -237,7 +237,7 @@
       "privacy.link": "Güvenlik politikasını incele ↗",
       "links.shop": "Docker örneğini dene ↗",
       "links.help": "Sorun giderme ↗",
-      "links.release": "Sürüm notları · v1.3.0 ↗",
+      "links.release": "Sürüm notları · v1.3.1 ↗",
       "foot.top": "Yukarı çık ↑"
     }
   };
@@ -822,7 +822,7 @@ Subtract (cart.promo?.discount ?? 0). Test both cart types.
     copyText(installCmd.textContent, copyInstallBtn, copyInstallBtn.querySelector("span"));
   });
 
-  // ---------- Interactive Hero v1.3.0 3-Pane Obsidian Minimal TUI ----------
+  // ---------- Interactive Hero v1.3.1 3-Pane Obsidian Minimal TUI ----------
   const tuiWorkspace = document.getElementById("tuiWorkspace");
   const tuiLeftCol = tuiWorkspace.querySelector(".tui-left");
   const paneIncidents = document.getElementById("paneIncidents");

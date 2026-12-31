@@ -307,3 +307,109 @@ func TestAlertsIndependentOfAnalysisBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestReplacedIncidentAndUndoFeedback(t *testing.T) {
+	m := reviewModel(t)
+	m.width, m.height = 142, 42
+	emitReviewError(m)
+	i := m.incidents[0]
+	i.progress.Store(321)
+	if !strings.Contains(m.View(), "321 tok so far") {
+		t.Fatal("missing usage")
+	}
+	m.rebindTargetStreams(docker.Target{Name: "one", Containers: []docker.ContainerInfo{{ID: "new", Name: "worker"}}}, "worker")
+	if !i.replaced || m.totalTokens != 321 || !strings.Contains(m.View(), "0 errs") || !strings.Contains(m.View(), "replaced") {
+		t.Fatal(m.View())
+	}
+	m.reanalyzeSelectedCmd()
+	if i.cancel != nil {
+		t.Fatal("started stale job")
+	}
+	m.dismissSelectedCmd()
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("U")})
+	if !strings.Contains(m.flashMsg, "restored") {
+		t.Fatal(m.flashMsg)
+	}
+}
+
+func TestFollowUpRetryAndLongAnswer(t *testing.T) {
+	m := reviewModel(t)
+	m.width, m.height = 142, 42
+	emitReviewError(m)
+	inc := m.incidents[0]
+	m.Update(diagnosisMsg{sessionID: m.sessionID, signature: "sig", request: inc.request})
+	inc.FollowUps = []llm.Message{{Role: "user", Content: "totals?"}}
+	m.runFollowUpCmd(inc, nil, "totals?")
+	m.Update(followUpMsg{sessionID: m.sessionID, signature: "sig", request: inc.request, err: errors.New("offline")})
+	if len(inc.FollowUps) != 0 || !strings.Contains(m.View(), "? to retry") {
+		t.Fatal(m.View())
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("?")})
+	if m.followUpInput.Value() != "totals?" {
+		t.Fatal("lost retry")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.Update(followUpMsg{sessionID: m.sessionID, signature: "sig", request: inc.request, answer: strings.Repeat("line\n", 9) + "139 guest"})
+	if !strings.Contains(m.View(), "139 guest") {
+		t.Fatal(m.View())
+	}
+}
+
+func TestLocalTimesVerificationAndCenteredCode(t *testing.T) {
+	m := NewDemoModel(142, 42)
+	inc := m.incidents[0]
+	inc.firstSeen = time.Date(2026, 1, 1, 12, 0, 0, 0, time.FixedZone("test", -7*3600))
+	inc.Event.Timestamp = inc.firstSeen
+	d := inc.Diagnosis
+	d.Duration = 4 * time.Second
+	d.GeneratedAt = inc.firstSeen.Add(d.Duration).UTC()
+	d.ToolsCalled = []string{"read_file", "git_diff", "read_file"}
+	d.Verification = "Check the response"
+	d.VerificationCommand = ""
+	v := m.View()
+	for _, want := range []string{inc.firstSeen.Local().Format("15:04:05"), d.GeneratedAt.Local().Format("15:04:05"), "4.0s", "read_file ×2", "Check the response"} {
+		if !strings.Contains(v, want) {
+			t.Fatal(want, v)
+		}
+	}
+	if strings.Contains(v, "$ Check") {
+		t.Fatal("prose displayed as command")
+	}
+	code := renderCodeSnippet("File: a\n   1 | a\n   2 | b\n   3 | c\n   4 | target\n   5 | e", 4, 60, 3)
+	if !strings.Contains(code, "target") {
+		t.Fatal(code)
+	}
+}
+
+func TestReconcileOverlappingRebuilds(t *testing.T) {
+	m := reviewModel(t)
+	old := m.sessionID
+	m.rebindTargetStreams(docker.Target{Name: "one", Containers: []docker.ContainerInfo{{ID: "a"}}}, "api")
+	both := docker.Target{Name: "one", Containers: []docker.ContainerInfo{{ID: "b"}, {ID: "a"}}}
+	m.Update(targetRefreshedMsg{sessionID: old, target: both})
+	if len(m.activeTarget.Containers) != 1 {
+		t.Fatal("stale snapshot applied")
+	}
+	m.Update(targetRefreshedMsg{sessionID: m.sessionID, target: both, verify: true})
+	if !m.containerUp["b"] || !m.containerUp["a"] {
+		t.Fatal("missing replacement")
+	}
+	sid := m.sessionID
+	both.Containers = []docker.ContainerInfo{{ID: "a"}, {ID: "b"}}
+	m.Update(targetRefreshedMsg{sessionID: sid, target: both, verify: true})
+	if sid != m.sessionID {
+		t.Fatal("order-only change interrupted work")
+	}
+}
+
+func TestTurkishMuteKeysInReadOnlyMode(t *testing.T) {
+	for _, key := range []tea.KeyMsg{{Type: tea.KeyRunes, Alt: true, Runes: []rune("i")}, {Type: tea.KeyRunes, Runes: []rune("ı")}} {
+		m := reviewModel(t)
+		m.readOnly = true
+		emitReviewError(m)
+		m.Update(key)
+		if len(m.incidents) != 0 || m.ignoreList.Len() != 1 {
+			t.Fatal("mute key failed", key)
+		}
+	}
+}

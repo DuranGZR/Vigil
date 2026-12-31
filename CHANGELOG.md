@@ -1,5 +1,14 @@
 # Changelog
 
+## [v1.3.1](https://github.com/DuranGZR/Vigil/releases/tag/v1.3.1)
+
+- **AI follow-ups** get a final answer attempt when the tool budget runs out. Retry a failed question with `?` and scroll through longer answers.
+- **Token usage** updates after each model response. Smaller source excerpts and reuse of repeated reads reduce redundant context.
+- **Docker Compose** reconnects to services recreated together and separates past incidents from active errors.
+- **Terminal** shows local timestamps and analysis duration, distinguishes verification steps from suggested commands, confirms undo and handles Turkish keyboard input for muting.
+
+[Compare v1.3.0 and v1.3.1](https://github.com/DuranGZR/Vigil/compare/v1.3.0...v1.3.1)
+
 ## [v1.3.0](https://github.com/DuranGZR/Vigil/releases/tag/v1.3.0)
 
 - Search Docker targets, choose whether to share project context and see incident timing, evidence and model usage in the terminal.

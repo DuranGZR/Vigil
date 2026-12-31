@@ -216,3 +216,19 @@ func (m *AppModel) scanHistory(msg historyMsg) tea.Cmd {
 	}
 	return tea.Batch(append(cmds, m.setFlash(fmt.Sprintf("%d new lines · %d failed · cap 200/svc", count, msg.failed), msg.failed > 0))...)
 }
+
+func sameContainers(a, b []docker.ContainerInfo) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	ids := make(map[string]bool, len(a))
+	for _, c := range a {
+		ids[c.ID] = true
+	}
+	for _, c := range b {
+		if !ids[c.ID] {
+			return false
+		}
+	}
+	return true
+}

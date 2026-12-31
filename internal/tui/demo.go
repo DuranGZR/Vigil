@@ -86,14 +86,14 @@ func NewDemoModel(width, height int) *AppModel {
   42 |   const due = subtotal + shipping - cart.promo.discount
   43 |   return Math.max(0, due)
   44 | }`,
-		GitDiffHint:  "-  if (!cart.promo) return subtotal + shipping",
-		Evidence:     []string{"orders.ts:42 reads cart.promo.discount directly.", "The last diff removed the no-promo fallback."},
-		SuggestedFix: "Subtract (cart.promo?.discount ?? 0). Test both cart types.",
-		Verification: "npm test -- orders.spec.ts",
-		StepsUsed:    3,
-		ToolsCalled:  []string{"read_file", "git_diff", "docker_logs"},
-		Usage:        llm.Usage{TotalTokens: 685},
-		GeneratedAt:  ts,
+		GitDiffHint:         "-  if (!cart.promo) return subtotal + shipping",
+		Evidence:            []string{"orders.ts:42 reads cart.promo.discount directly.", "The last diff removed the no-promo fallback."},
+		SuggestedFix:        "Subtract (cart.promo?.discount ?? 0). Test both cart types.",
+		VerificationCommand: "npm test -- orders.spec.ts",
+		StepsUsed:           3,
+		ToolsCalled:         []string{"read_file", "git_diff", "docker_logs"},
+		Usage:               llm.Usage{TotalTokens: 685},
+		GeneratedAt:         ts,
 	}
 	diag1.FixPrompt = agent.BuildFixPrompt(ev1, diag1, agent.PromptBundleOptions{RepeatCount: 4, IsSpike: true})
 	diag1.CompactPrompt = agent.BuildCompactPrompt(ev1, diag1, agent.PromptBundleOptions{RepeatCount: 4, IsSpike: true})

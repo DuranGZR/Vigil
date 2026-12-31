@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -16,9 +17,9 @@ import (
 
 func (m *AppModel) investigateCmd(ev detect.ErrorEvent) tea.Cmd {
 	inc := m.incidents[m.sigIndex[ev.Signature]]
-	inv := m.investigatorFor(ev.ContainerID)
 	sid := m.sessionID
 	ctx, id := m.startJob(inc, false)
+	inv := m.investigatorFor(ev.ContainerID, inc.progress)
 	return func() tea.Msg {
 		diag, err := inv.Investigate(ctx, ev)
 		return diagnosisMsg{request: id, sessionID: sid, signature: ev.Signature, diag: diag, err: err}
@@ -33,6 +34,9 @@ func (m *AppModel) reanalyzeSelectedCmd() tea.Cmd {
 		return m.setFlash("Set VIGIL_API_KEY or GEMINI_API_KEY to run AI diagnosis", true)
 	}
 	inc := m.incidents[m.selectedIdx]
+	if inc.replaced {
+		return m.setFlash("container replaced · select a current incident", true)
+	}
 	if inc.cancel != nil {
 		return m.setFlash("already working · x cancels", false)
 	}
@@ -63,9 +67,9 @@ func (m *AppModel) runFollowUpCmd(inc *Incident, priorHistory []llm.Message, que
 		diag = *inc.Diagnosis
 	}
 	history := append([]llm.Message(nil), priorHistory...)
-	inv := m.investigatorFor(ev.ContainerID)
 	sid := m.sessionID
 	ctx, id := m.startJob(inc, true)
+	inv := m.investigatorFor(ev.ContainerID, inc.progress)
 	return func() tea.Msg {
 		ans, usage, err := inv.FollowUp(ctx, ev, diag, history, question)
 		return followUpMsg{request: id, sessionID: sid, signature: ev.Signature, answer: ans, usage: usage, err: err}
@@ -83,7 +87,7 @@ func (m *AppModel) mountsFor(id string) []docker.Mount {
 	return nil
 }
 
-func (m *AppModel) investigatorFor(id string) *agent.Investigator {
+func (m *AppModel) investigatorFor(id string, progress *atomic.Int64) *agent.Investigator {
 	var containers []docker.ContainerInfo
 	if m.activeTarget != nil {
 		containers = m.activeTarget.Containers
@@ -91,7 +95,12 @@ func (m *AppModel) investigatorFor(id string) *agent.Investigator {
 	mounts := m.mountsFor(id)
 	pol, _ := redact.NewPolicy(m.sourceRoot)
 	reg, _ := tools.NewDetectiveRegistry(tools.Options{SourceRoot: m.sourceRoot, Mounts: mounts, Docker: m.dockerCli, Containers: containers})
-	return agent.NewInvestigator(m.provider, reg, agent.Config{Model: m.cfg.Model, SourcePolicy: pol, ContainerMount: mounts})
+	return agent.NewInvestigator(m.provider, reg, agent.Config{
+		Model:          m.cfg.Model,
+		OnUsage:        func(u llm.Usage) { progress.Store(int64(u.TotalTokens)) },
+		SourcePolicy:   pol,
+		ContainerMount: mounts,
+	})
 }
 
 func (m *AppModel) startJob(inc *Incident, question bool) (context.Context, uint64) {
@@ -100,6 +109,8 @@ func (m *AppModel) startJob(inc *Incident, question bool) (context.Context, uint
 		parent = m.parentCtx
 	}
 	ctx, cancel := context.WithTimeout(parent, 90*time.Second)
+	inc.progress = new(atomic.Int64)
+	inc.started = time.Now()
 	m.nextRequest++
 	inc.request, inc.cancel, inc.question = m.nextRequest, cancel, question
 	return ctx, inc.request
@@ -116,6 +127,7 @@ func (m *AppModel) completeJob(sig string, id uint64, question bool) *Incident {
 	}
 	inc.cancel()
 	inc.cancel = nil
+	inc.progress = nil
 	inc.question = false
 	if !question {
 		m.analyzingCount = max(0, m.analyzingCount-1)
@@ -132,14 +144,15 @@ func (m *AppModel) cancelJob(inc *Incident) {
 	}
 	question := inc.question
 	m.usageUnknown = true
+	m.totalTokens += inc.liveTokens()
 	m.completeJob(inc.Event.Signature, inc.request, question)
 	if question {
-		inc.FollowUps = append(inc.FollowUps, llm.Message{Role: "assistant", Content: "Canceled · ask again"})
+		inc.failQuestion("Canceled")
 	} else if inc.Diagnosis != nil {
 		inc.State = IncidentDiagnosed
 	} else {
-		inc.State = IncidentFailed
-		inc.AnalysisErr = "Analysis interrupted · a to retry"
+		inc.State = IncidentCanceled
+		inc.AnalysisErr = "Analysis interrupted"
 	}
 }
 
@@ -147,5 +160,21 @@ func (m *AppModel) recordUsage(u llm.Usage, err error) {
 	m.totalTokens += u.TotalTokens
 	if u.TotalTokens == 0 || err != nil || u.Incomplete {
 		m.usageUnknown = true
+	}
+}
+
+func (inc *Incident) liveTokens() int {
+	if inc.progress == nil {
+		return 0
+	}
+	return int(inc.progress.Load())
+}
+
+// Keep failed prompts editable without feeding errors back to the model.
+func (inc *Incident) failQuestion(reason string) {
+	inc.followError = reason
+	if n := len(inc.FollowUps); n > 0 && inc.FollowUps[n-1].Role == "user" {
+		inc.retryQuestion = inc.FollowUps[n-1].Content
+		inc.FollowUps = inc.FollowUps[:n-1]
 	}
 }

@@ -90,6 +90,7 @@ func TestCaptureDemo(t *testing.T) {
 		}
 		m.spinnerIdx = i
 		m.analyzingSince = time.Now().Add(-time.Duration(i) * 133 * time.Millisecond)
+		m.incidents[0].started = m.analyzingSince
 		emit(330+i*4, fmt.Sprintf("TypeError  ×%d", i/8+1))
 	}
 	m.Update(diagnosisMsg{sessionID: m.sessionID, signature: ev.Signature, request: m.incidents[0].request, diag: diag})

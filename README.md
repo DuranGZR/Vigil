@@ -6,7 +6,7 @@
 
 <p>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-09090b?style=flat-square&amp;labelColor=18181b" /></a>
-  <img alt="Version: v1.3.0" src="https://img.shields.io/badge/version-v1.3.0-10b981?style=flat-square&amp;labelColor=18181b" />
+  <img alt="Version: v1.3.1" src="https://img.shields.io/badge/version-v1.3.1-10b981?style=flat-square&amp;labelColor=18181b" />
   <a href="https://github.com/DuranGZR/Vigil/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/DuranGZR/Vigil/ci.yml?branch=main&amp;style=flat-square&amp;label=ci&amp;labelColor=18181b" /></a>
   <img alt="Go: 1.26+" src="https://img.shields.io/badge/go-1.26+-a1a1aa?style=flat-square&amp;labelColor=18181b" />
   <img alt="Mode: Read-Only" src="https://img.shields.io/badge/tools-read--only-e11d48?style=flat-square&amp;labelColor=18181b" />
@@ -25,10 +25,10 @@
 
 ## Quickstart
 
-Start Docker and run these commands from a project folder with a running container. Use Go 1.26+ with its binary directory on your PATH, or extract the [Windows x64 release](https://github.com/DuranGZR/Vigil/releases/tag/v1.3.0) to a directory on your PATH and skip the first command.
+Start Docker and run these commands from a project folder with a running container. Use Go 1.26+ with its binary directory on your PATH, or extract the [Windows x64 release](https://github.com/DuranGZR/Vigil/releases/tag/v1.3.1) to a directory on your PATH and skip the first command.
 
 ```sh
-go install github.com/DuranGZR/Vigil/cmd/vigil@v1.3.0
+go install github.com/DuranGZR/Vigil/cmd/vigil@v1.3.1
 vigil init
 vigil
 ```
@@ -55,7 +55,7 @@ Select a Compose project or container and press **Enter**. With no provider conf
 The [example](examples/shop-api) runs a single Node service without published ports or container networking. It reads the mounted source without modifying it. Docker needs network access for the initial image pull.
 
 ```sh
-git clone --branch v1.3.0 --depth 1 https://github.com/DuranGZR/Vigil.git
+git clone --branch v1.3.1 --depth 1 https://github.com/DuranGZR/Vigil.git
 cd Vigil/examples/shop-api
 docker compose up -d
 vigil -c vigil-shop --src . --read-only

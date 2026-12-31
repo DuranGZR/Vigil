@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="Vigil v1.3.0 Docker hata izleme aracı" width="100%" />
+<img src="docs/assets/banner.svg" alt="Vigil v1.3.1 Docker hata izleme aracı" width="100%" />
 
-[English](README.md) · [Etkileşimli demo](https://durangzr.github.io/Vigil/?lang=tr) · [Sürümler](CHANGELOG.md) · [Windows x64](https://github.com/DuranGZR/Vigil/releases/tag/v1.3.0)
+[English](README.md) · [Etkileşimli demo](https://durangzr.github.io/Vigil/?lang=tr) · [Sürümler](CHANGELOG.md) · [Windows x64](https://github.com/DuranGZR/Vigil/releases/tag/v1.3.1)
 
 </div>
 
@@ -17,7 +17,7 @@
 Docker'ı başlat. Go 1.26 veya üstünü kullanıyorsan aşağıdaki komutları çalışan bir Docker projesinin klasöründe çalıştır. Windows x64 paketini indirdiysen `vigil.exe` dosyasını PATH üzerindeki bir klasöre çıkar ve ilk komutu atla.
 
 ```sh
-go install github.com/DuranGZR/Vigil/cmd/vigil@v1.3.0
+go install github.com/DuranGZR/Vigil/cmd/vigil@v1.3.1
 vigil init
 vigil
 ```
@@ -29,7 +29,7 @@ Kurulum sihirbazında sağlayıcını seç. Yapay zekâ kullanmayacaksan ve daha
 [Örnek proje](examples/shop-api) tek bir Node servisi çalıştırır. Dışarıya port açmaz. İlk çalıştırmada imajı indirmek için internet gerekebilir.
 
 ```sh
-git clone --branch v1.3.0 --depth 1 https://github.com/DuranGZR/Vigil.git
+git clone --branch v1.3.1 --depth 1 https://github.com/DuranGZR/Vigil.git
 cd Vigil/examples/shop-api
 docker compose up -d
 vigil -c vigil-shop --src . --read-only

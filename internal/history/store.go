@@ -91,7 +91,7 @@ func (s *Store) Save(ev detect.ErrorEvent, diag agent.Diagnosis) (string, error)
 		}
 	}
 	if len(diag.ToolsCalled) > 0 {
-		fmt.Fprintf(&b, "- **Tools used:** `%s`\n", strings.Join(diag.ToolsCalled, ", "))
+		fmt.Fprintf(&b, "- **Tools used:** `%s`\n", diag.ToolSummary())
 	}
 	if diag.Usage.TotalTokens > 0 {
 		fmt.Fprintf(&b, "- **Tokens:** `%d`\n", diag.Usage.TotalTokens)
