@@ -559,6 +559,58 @@ kbd {
 }
 .btn-secondary:hover { border-color: #52525b; background: rgba(255, 255, 255, 0.04); }
 
+/* Product film */
+#showcase { scroll-margin-top: 80px; }
+#showcase [hidden] { display: none; }
+.film-switch, #filmEnd, #filmPlay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 500 12px var(--font-mono);
+}
+.film-switch { margin-bottom: 18px; gap: clamp(16px, 3vw, 38px); }
+.film-switch button {
+  padding: 12px 0;
+  color: #a1a1aa;
+  border-bottom: 2px solid transparent;
+}
+.film-switch button:hover, .film-switch [aria-pressed="true"] { color: var(--ink); }
+.film-switch [aria-pressed="true"] { border-color: var(--emerald); }
+#filmPanel {
+  position: relative;
+  max-width: 1000px;
+  margin: auto;
+  background: #090a0c;
+  box-shadow: 0 0 24px -6px #10b98155, 0 8px 75px -16px #10b98145;
+}
+#film { display: block; width: 100%; aspect-ratio: 16 / 9; }
+#filmPlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  gap: 10px;
+  align-items: flex-end;
+  padding-bottom: 7%;
+  color: #e4fff5;
+  text-shadow: 0 1px 6px #000;
+}
+#filmPlay span:first-child, #filmPlay:hover, #filmEnd a { color: #42ffc1; }
+#filmEnd {
+  position: absolute;
+  inset: 0;
+  background: #090a0c;
+  gap: clamp(12px, 3vw, 32px);
+  flex-wrap: wrap;
+  padding: 12px;
+}
+#filmEnd > * { padding: 12px 0; }
+#filmEnd > :hover { text-decoration: underline; }
+@media (max-width: 480px) {
+  .film-switch, #filmEnd, #filmPlay { font-size: 11px; }
+  #filmPlay { padding-bottom: 4%; }
+  .film-switch { margin-bottom: 12px; }
+}
+
 /* ==================== INTERACTIVE TUI COCKPIT ==================== */
 .cockpit-wrap {
   margin-top: 56px;

@@ -18,6 +18,15 @@ const { chromium } = require("playwright"),
         reducedMotion: width === 1280 ? "no-preference" : "reduce",
       });
       const errors = [];
+      const media = [];
+      p.on("request", (req) => {
+        if (/\.(mp4|webm|webp|png)(\?|$)/.test(req.url())) media.push(req.url());
+      });
+      if (width === 320) {
+        await p.addInitScript(() => Object.defineProperty(navigator, "connection", {
+          value: { saveData: true },
+        }));
+      }
       p.on("pageerror", (e) => errors.push(String(e)));
       await p.route(/^https?:/, (r) => r.abort());
       await p.addInitScript(() =>
@@ -32,6 +41,38 @@ const { chromium } = require("playwright"),
       );
       p.setDefaultTimeout(6000);
       await p.goto(pathToFileURL("web/index.html").href + "?lang=" + lang);
+      const film = p.locator("#film");
+      await film.scrollIntoViewIfNeeded();
+      if (width === 1280) await p.waitForFunction(() => film.currentTime > 0);
+      assert(!media.some((url) => /film-|demo[.-]/.test(url)), media.join(", "));
+      assert.equal(media.some((url) => url.endsWith("teaser.mp4")), width === 1280);
+      assert(await p.locator("#heroCockpit").isHidden());
+      await p.locator(width === 1440 ? "#watchFilm" : "#filmPlay").click();
+      await p.waitForFunction(() => film.controls && !film.muted && film.currentTime > 0);
+      const source = width === 320 ? "lite.webm" : width <= 800 ? "720.mp4" : "1080.mp4";
+      assert((await film.getAttribute("src")).endsWith(source));
+      if (width === 1280) {
+        await p.locator("#keys").evaluate((node) => node.scrollIntoView({ behavior: "instant" }));
+        await p.waitForFunction(() => film.paused);
+        await film.scrollIntoViewIfNeeded();
+        await film.evaluate((v) => v.play());
+      }
+      await p.locator("#showTerminal").click();
+      assert(await film.evaluate((v) => v.paused));
+      await p.locator("#showFilm").click();
+      await film.evaluate(async (v) => {
+        v.currentTime = v.duration - 0.2;
+        await v.play();
+      });
+      await p.locator("#filmEnd").waitFor();
+      if (width === 1280) {
+        await p.locator("#filmReplay").click();
+        await p.waitForFunction(() => !film.paused && film.currentTime < 2);
+        await p.locator("#showTerminal").click();
+      } else {
+        await p.locator("#filmTry").click();
+        assert(await p.locator("#heroCockpit").isVisible());
+      }
       const group = p.getByRole("group", { name: "Vigil demo" });
       await group.focus();
       await p.keyboard.press("ArrowRight");
@@ -81,6 +122,7 @@ const { chromium } = require("playwright"),
       await p.evaluate(() => (window.rejectCopy = true));
       await press("y");
       await el("#tuiFlash.is-err").waitFor({ state: "attached" });
+      await el("#playerToggle").click();
       await p.waitForFunction(() => demoVideo.duration === 32);
       for (let t of [0, 3, 7, 11, 15, 21]) {
         await el('[data-jump="' + t + '"]').evaluate((n) => n.click());

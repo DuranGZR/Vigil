@@ -12,7 +12,13 @@
       "hero.sub": "Vigil groups repeated Docker errors, checks your code and prepares a fix prompt for your coding agent. Watching logs costs zero tokens. AI analysis uses your provider.",
       "hero.copy": "copy",
       "hero.ctaPrimary": "Get started",
-      "hero.ctaSecondary": "Watch demo · 32s",
+      "hero.ctaSecondary": "Watch film · 56s",
+      "film.title": "Product film",
+      "film.try": "Interactive demo",
+      "film.install": "Install vigil",
+      "film.sound": "Watch with sound",
+      "film.replay": "Replay",
+      "film.retry": "Video unavailable · Retry",
       "tui.watching": "watching",
       "tui.incidents": "INCIDENTS",
       "tui.streamTitle": "STREAM",
@@ -57,7 +63,7 @@
       "sc3.k3": "Auto History",
       "demo.eyebrow": "in action",
       "demo.title": "See why <em>checkout failed.</em>",
-      "demo.tabFlow": "Demo Video",
+      "demo.tabFlow": "Terminal tour",
       "demo.tabCompare": "Before / After",
       "demo.beforeLabel": "BEFORE · RAW DOCKER LOGS",
       "demo.afterLabel": "AFTER · VIGIL ROOT CAUSE & [y] PROMPT",
@@ -132,7 +138,13 @@
       "hero.sub": "Vigil tekrarlayan Docker hatalarını gruplar, kodu inceler ve kodlama asistanın için bir çözüm metni hazırlar. Log izlemek token harcamaz. Analiz için seçtiğin model kullanılır.",
       "hero.copy": "kopyala",
       "hero.ctaPrimary": "Hemen başla",
-      "hero.ctaSecondary": "Demoyu izle · 32 sn",
+      "hero.ctaSecondary": "Filmi izle · 56 sn",
+      "film.title": "Tanıtım filmi",
+      "film.try": "Etkileşimli demo",
+      "film.install": "Vigil’i kur",
+      "film.sound": "Sesli izle",
+      "film.replay": "Tekrar izle",
+      "film.retry": "Video yüklenemedi · Tekrar dene",
       "tui.watching": "izliyor",
       "tui.incidents": "HATALAR",
       "tui.streamTitle": "AKIŞ",
@@ -177,7 +189,7 @@
       "sc3.k3": "Otomatik Geçmiş",
       "demo.eyebrow": "canlı aksiyon",
       "demo.title": "Ödeme <em>neden başarısız oldu?</em>",
-      "demo.tabFlow": "Demo Videosu",
+      "demo.tabFlow": "Terminal turu",
       "demo.tabCompare": "Önce / Sonra",
       "demo.beforeLabel": "ÖNCE · HAM DOCKER LOGLARI",
       "demo.afterLabel": "SONRA · VIGIL KÖK NEDEN & [y] PROMPT",
@@ -1345,9 +1357,82 @@ Subtract (cart.promo?.discount ?? 0). Test both cart types.
   attachSplitter(tuiSplitV, "v");
   attachSplitter(tuiSplitH, "h");
 
+  // The short muted preview and the full film never preload together.
+  const film = document.getElementById("film");
+  const filmPanel = document.getElementById("filmPanel");
+  const filmPlay = document.getElementById("filmPlay");
+  const filmEnd = document.getElementById("filmEnd");
+  const showFilm = document.getElementById("showFilm");
+  const showTerminal = document.getElementById("showTerminal");
+  const limitedData = () => navigator.connection?.saveData ||
+    ["slow-2g", "2g", "3g"].includes(navigator.connection?.effectiveType);
+
+  function selectTerminal(active) {
+    if (active) film.pause();
+    filmPanel.hidden = active;
+    heroCockpitEl.hidden = !active;
+    showFilm.setAttribute("aria-pressed", String(!active));
+    showTerminal.setAttribute("aria-pressed", String(active));
+  }
+
+  function playFilm() {
+    selectTerminal(false);
+    filmEnd.hidden = true;
+    filmPlay.hidden = true;
+    if (!film.controls || film.error) {
+      const lite = limitedData() && film.canPlayType('video/webm; codecs="vp9, opus"');
+      const small = limitedData() || window.matchMedia("(max-width: 800px)").matches;
+      film.src = "assets/" + (lite ? "film-lite.webm" : small ? "film-720.mp4" : "film-1080.mp4");
+      film.controls = true;
+      film.muted = false;
+    }
+    film.focus({ preventScroll: true });
+    film.play().catch(() => {
+      if (film.error) filmPlay.hidden = false;
+    });
+  }
+
+  showFilm.addEventListener("click", () => selectTerminal(false));
+  showTerminal.addEventListener("click", () => selectTerminal(true));
+  document.getElementById("filmTry").addEventListener("click", () => {
+    selectTerminal(true);
+    heroCockpitEl.focus({ preventScroll: true });
+  });
+  document.getElementById("watchFilm").addEventListener("click", () => {
+    playFilm();
+    film.scrollIntoView({ block: "center", behavior: prefersReduced() ? "instant" : "smooth" });
+  });
+  filmPlay.addEventListener("click", playFilm);
+  const replay = document.getElementById("filmReplay");
+  replay.addEventListener("click", playFilm);
+  film.addEventListener("ended", () => {
+    if (!film.controls) return;
+    filmEnd.hidden = false;
+    if (document.activeElement === film) replay.focus({ preventScroll: true });
+  });
+  film.addEventListener("error", () => {
+    if (!film.controls) return;
+    filmPlay.hidden = false;
+    const label = document.getElementById("filmLabel");
+    label.dataset.i18n = "film.retry";
+    label.textContent = I18N[lang]["film.retry"];
+  });
+  const filmObserver = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) {
+      film.pause();
+    } else if (entry.intersectionRatio >= 0.35 && !film.src && !prefersReduced() && !limitedData()) {
+      film.src = "assets/teaser.mp4";
+      film.play().catch(() => {}); // The poster and play button still work without autoplay.
+    }
+  }, { threshold: [0, 0.35] });
+  filmObserver.observe(film);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) film.pause();
+  });
+
   // Live Braille spinner tick when analyzing incident is visible
   setInterval(() => {
-    if (prefersReduced()) return;
+    if (heroCockpitEl.hidden || prefersReduced()) return;
     if (!activeIncidents().some((i) => i.state === "analyzing")) return;
     spinnerIdx = (spinnerIdx + 1) % SPINNER_FRAMES.length;
     const f = SPINNER_FRAMES[spinnerIdx];
@@ -1502,7 +1587,7 @@ Subtract (cart.promo?.discount ?? 0). Test both cart types.
       demoPanelCompare.classList.toggle("active", target === "compare");
       if (target === "compare") {
         stopWalkthrough();
-      } else if (!userPaused && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      } else if (!userPaused && !prefersReduced() && !limitedData()) {
         startWalkthrough();
       }
     });
@@ -1655,14 +1740,15 @@ Subtract (cart.promo?.discount ?? 0). Test both cart types.
   if (playerFrame && demoVideo) {
     const playerObs = new IntersectionObserver((entries) => {
       entries.forEach((e) => {
-        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-        if (e.isIntersecting && !userPaused && demoPanelFlow.classList.contains("active")) {
+        if (e.isIntersecting && !demoVideo.poster) demoVideo.poster = demoVideo.dataset.poster;
+        if (e.intersectionRatio >= 0.35 && !prefersReduced() && !limitedData() &&
+            !userPaused && demoPanelFlow.classList.contains("active")) {
           startWalkthrough();
         } else if (!e.isIntersecting && !demoVideo.paused) {
           stopWalkthrough();
         }
       });
-    }, { threshold: 0.35 });
+    }, { threshold: [0, 0.35] });
     playerObs.observe(playerFrame);
   }
 
